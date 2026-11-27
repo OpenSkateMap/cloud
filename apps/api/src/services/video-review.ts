@@ -38,13 +38,18 @@ async function reload(db: Database, videoId: string): Promise<Result<VideoSubmis
   return saved ? ok(saved) : err({ code: "internal_error", message: "The video could not be read back" });
 }
 
-export async function approveVideo(db: Database, actor: CurrentUser, videoId: string, { seenUpdatedAt }: { seenUpdatedAt: string }) {
+export async function approveVideo(
+  db: Database,
+  actor: CurrentUser,
+  videoId: string,
+  { seenUpdatedAt, note }: { seenUpdatedAt: string; note?: string | undefined },
+) {
   const scope = await reviewScope(db, actor);
   const decided = await inTransaction(db, (tx) => safeTry(async function* (): Attempt<void, AppError> {
     const row = yield* await lockForReview(tx, scope, actor.id, videoId);
     if (row.status === "approved" && row.reviewedBy === actor.id) return ok(undefined);
     yield* decidable("video", row, seenUpdatedAt);
-    await tx.update(spotVideo).set({ status: "approved", reviewedBy: actor.id, reviewedAt: new Date() }).where(eq(spotVideo.id, videoId));
+    await tx.update(spotVideo).set({ status: "approved", reviewedBy: actor.id, reviewedAt: new Date(), reviewNote: note ?? null }).where(eq(spotVideo.id, videoId));
     await tx.insert(reviewEvent).values({ videoId, actorId: actor.id, action: "approve", details: { as: row.role } });
     return ok(undefined);
   }));
@@ -78,7 +83,7 @@ export async function undoVideoDecision(db: Database, actor: CurrentUser, videoI
     const row = yield* await lockForReview(tx, scope, actor.id, videoId);
     if (row.status === "pending") return await repeatedUndo(tx, actor.id, eq(reviewEvent.videoId, videoId));
     yield* mayUndo(actor, row);
-    await tx.update(spotVideo).set({ status: "pending", reviewedBy: null, reviewedAt: null, rejectReason: null }).where(eq(spotVideo.id, videoId));
+    await tx.update(spotVideo).set({ status: "pending", reviewedBy: null, reviewedAt: null, rejectReason: null, reviewNote: null }).where(eq(spotVideo.id, videoId));
     await tx.insert(reviewEvent).values({ videoId, actorId: actor.id, action: "undo", details: { from: row.status } });
     return ok(undefined);
   }));

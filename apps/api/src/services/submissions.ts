@@ -163,6 +163,17 @@ async function publishPrivately(tx: Database, submitterId: string, submissionId:
   await tx.insert(reviewEvent).values({ submissionId, actorId: submitterId, action: "approve", details: { spotId: created.id, private: true, collectionId } });
 }
 
+// A submission's own uploads on its spot now; R2 keys are unique per upload, so the key ties a spot photo to its upload.
+const ownPhotosOnSpot = sql`from ${submissionPhoto}
+  join ${photoUpload} on ${photoUpload.id} = ${submissionPhoto.photoId}
+  join ${spotPhoto} on ${spotPhoto.spotId} = ${submission.spotId} and ${spotPhoto.r2Key} = ${photoUpload.r2Key}
+  where ${submissionPhoto.submissionId} = ${submission.id}`;
+
+// Nested fragments: in a single-table select, drizzle strips the table from columns at a selection's top level only.
+/** SQL, beside a submission: the keys of its uploads on its spot now, in the spot's order. Meaningful once approved. */
+export const photoKeysOnSpot = sql<string[]>`array(${sql`select ${spotPhoto.r2Key} ${ownPhotosOnSpot} order by ${spotPhoto.position}`})`;
+const leadsSpot = sql<boolean>`exists (${sql`select 1 ${ownPhotosOnSpot} and ${spotPhoto.position} = 0`})`;
+
 export function mySubmissions(db: Database, userId: string) {
   return loadSubmissions(db, eq(submission.submittedBy, userId));
 }
@@ -189,6 +200,10 @@ export async function loadSubmissions(
       changedFields: submission.changedFields,
       collectionId: submission.collectionId,
       rejectReason: submission.rejectReason,
+      reviewNote: submission.reviewNote,
+      firstPhotos: submission.firstPhotos,
+      keysOnSpot: photoKeysOnSpot,
+      leadsSpot,
       removalReason: spot.removalReason,
       removedAt: spot.removedAt,
       createdAt: submission.createdAt,
@@ -219,18 +234,27 @@ export async function loadSubmissions(
           .where(and(inArray(submissionPhoto.submissionId, rows.map((row) => row.id)), entryExists))
           .orderBy(asc(submissionPhoto.position));
   const photosBySubmission = Map.groupBy(photos, (photo) => photo.submissionId);
-  return rows.map(({ location, removalReason, removedAt, createdAt, updatedAt, ...row }) => ({
-    ...row,
-    ...location,
-    removal: removalReason !== null && removedAt !== null ? { reason: removalReason, removedAt: removedAt.toISOString() } : null,
-    photos: (photosBySubmission.get(row.id) ?? []).map(({ submissionId: _, spotPhotoId, r2Key, credit, sourceUrl, clip, ...photo }) => ({
+  return rows.map(({ location, removalReason, removedAt, firstPhotos, keysOnSpot, leadsSpot, createdAt, updatedAt, ...row }) => {
+    const photos = (photosBySubmission.get(row.id) ?? []).map(({ submissionId: _, spotPhotoId, r2Key, credit, sourceUrl, clip, ...photo }) => ({
       ...photo,
       key: r2Key,
       credit: toCredit({ credit, sourceUrl }),
       existing: spotPhotoId !== null,
       ...(clip === null ? {} : { clip }),
-    })),
-    createdAt: createdAt.toISOString(),
-    updatedAt: updatedAt.toISOString(),
-  }));
+    }));
+    const approved = row.status === "approved";
+    const photoKeys = approved ? keysOnSpot : photos.filter((photo) => !photo.existing).map((photo) => photo.key);
+    return {
+      ...row,
+      ...location,
+      removal: removalReason !== null && removedAt !== null ? { reason: removalReason, removedAt: removedAt.toISOString() } : null,
+      photos,
+      photoCount: photoKeys.length,
+      photoKeys,
+      firstPhotos: approved && firstPhotos,
+      isCover: approved && leadsSpot,
+      createdAt: createdAt.toISOString(),
+      updatedAt: updatedAt.toISOString(),
+    };
+  });
 }

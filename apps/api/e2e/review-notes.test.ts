@@ -1,0 +1,175 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { type Database, openDatabase, schema } from "@openskatemap/db";
+import { asc, eq, inArray, sql } from "drizzle-orm";
+import { SubmissionSchema } from "../src/lib/submission-schemas.ts";
+import { VideoSubmissionSchema } from "../src/lib/video-schemas.ts";
+import { reviewResultNotice, videoResultNotice } from "../src/services/notifications.ts";
+import { call, createRider, e2eUrl } from "./support.ts";
+
+const { city, cityEditor, photoUpload, spot, spotPhoto, spotVideo, submission, user } = schema;
+
+const segment = (marker: number, payload: number[]) => [0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xff, ...payload];
+const jpeg = new Uint8Array([0xff, 0xd8, ...segment(0xc0, [8, 0x01, 0xe0, 0x02, 0x80, 1, 1, 0x11, 0]), 0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0, 0x12, 0xff, 0xd9]);
+const thumbhash = "1QcSHQRnh493V4dIh4eXh1h4kJUI";
+
+type Rider = Awaited<ReturnType<typeof createRider>>;
+
+describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)", () => {
+  const database = e2eUrl ? openDatabase(e2eUrl) : undefined;
+  const tag = crypto.randomUUID().slice(0, 8);
+  const home = { id: `e2e-city-${tag}-notes`, slug: `e2e-${tag}-notes` };
+  const made = { spots: [] as string[], uploads: [] as string[], submissions: [] as string[] };
+  let db: Database;
+  let rider: Rider, curator: Rider;
+
+  const json = (method: string, as: Rider, body: unknown) => ({ method, headers: { ...as.bearer, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const newId = () => {
+    const id = crypto.randomUUID();
+    made.submissions.push(id);
+    return id;
+  };
+  const uploadPhoto = async () => {
+    const id = crypto.randomUUID();
+    made.uploads.push(id);
+    await call(`/v1/photos/${id}`, { method: "PUT", headers: { ...rider.bearer, "content-type": "image/jpeg" }, body: jpeg });
+    return id;
+  };
+  const keyOf = async (photoId: string) => (await db.select({ key: photoUpload.r2Key }).from(photoUpload).where(eq(photoUpload.id, photoId)))[0]!.key;
+  const upload = (id: string) => ({ photoId: id, thumbhash, credit: { takenBy: "submitter" } });
+  const seen = async (id: string) => (await db.select({ updatedAt: submission.updatedAt }).from(submission).where(eq(submission.id, id)))[0]!.updatedAt.toISOString();
+  const approve = async (id: string, body: Record<string, unknown> = {}) =>
+    call(`/v1/review/${id}/approve`, json("POST", curator, { seenUpdatedAt: await seen(id), wholePhotoList: true, ...body }));
+  const approvedPhotoCount = async (id: string) =>
+    (await db.select({ count: submission.approvedPhotoCount }).from(submission).where(eq(submission.id, id)))[0]!.count;
+  const fromHistory = async (id: string) => {
+    const history = await call("/v1/me/submissions", { headers: rider.bearer });
+    return (history.body.data as { submissions: unknown[] }).submissions.map((row) => SubmissionSchema.parse(row)).find((row) => row.id === id)!;
+  };
+  const submitSpot = async (photos: string[]) => {
+    const id = newId();
+    const body = { kind: "new_spot", title: "Notes Ledge", spotKind: "street", latitude: 51.5066, longitude: -0.1169, photos: photos.map(upload) };
+    expect((await call(`/v1/submissions/${id}`, json("PUT", rider, body))).status).toBe(200);
+    return id;
+  };
+  const bareSpot = async (photoCount = 0) => {
+    const spotId = `e2e-spot-${tag}-${crypto.randomUUID().slice(0, 8)}`;
+    made.spots.push(spotId);
+    await db.insert(spot).values({ id: spotId, title: "Bare Bank", kind: "street", location: { latitude: 51.505, longitude: -0.115 } });
+    for (let position = 0; position < photoCount; position += 1) {
+      await db.insert(spotPhoto).values({ id: crypto.randomUUID(), spotId, r2Key: `photos/e2e-${tag}-${crypto.randomUUID()}.jpg`, width: 640, height: 480, thumbhash, hasPermission: true, position });
+    }
+    return spotId;
+  };
+  const spotPhotoIds = async (spotId: string) =>
+    (await db.select({ id: spotPhoto.id }).from(spotPhoto).where(eq(spotPhoto.spotId, spotId)).orderBy(asc(spotPhoto.position))).map((row) => row.id);
+
+  beforeAll(async () => {
+    db = (await database!).db;
+    [rider, curator] = [await createRider(db, "Rider"), await createRider(db, "Curator")];
+    await db.insert(city).values({ ...home, name: `E2E Notes ${tag}`, countryCode: "GB", area: sql`ST_Multi(ST_MakeEnvelope(-0.125, 51.50, -0.105, 51.51, 4326))` });
+    await db.update(user).set({ role: "editor" }).where(eq(user.id, curator.userId));
+    await db.insert(cityEditor).values({ cityId: home.id, userId: curator.userId });
+  });
+
+  afterAll(async () => {
+    await db.delete(submission).where(inArray(submission.id, made.submissions));
+    await db.delete(spot).where(inArray(spot.id, made.spots));
+    await db.delete(photoUpload).where(inArray(photoUpload.id, made.uploads));
+    await db.delete(city).where(eq(city.id, home.id));
+    await db.delete(user).where(inArray(user.id, [rider, curator].map((who) => who.userId)));
+    await (await database!).close();
+  });
+
+  test("a note longer than 140 characters is refused; a trimmed one is kept, shown in the history and used as the push body", async () => {
+    const id = await submitSpot([]);
+    const long = await approve(id, { note: "x".repeat(141) });
+    expect([long.status, long.body.error?.code]).toEqual([422, "validation_failed"]);
+
+    const approved = await approve(id, { note: "  Great angle  " });
+    expect(approved.status).toBe(200);
+    const decided = SubmissionSchema.parse(approved.body.data);
+    expect(decided.reviewNote).toBe("Great angle");
+    expect((await fromHistory(id)).reviewNote).toBe("Great angle");
+    expect((await reviewResultNotice(db, decided))?.body).toBe("“Great angle” · a curator");
+    made.spots.push(decided.spotId!);
+
+    expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
+    expect((await fromHistory(id)).reviewNote).toBeNull();
+  });
+
+  test("without a note, or with a blank one, the push says who approved it", async () => {
+    const id = await submitSpot([]);
+    const decided = SubmissionSchema.parse((await approve(id, { note: "   " })).body.data);
+    made.spots.push(decided.spotId!);
+    expect(decided.reviewNote).toBeNull();
+    expect((await reviewResultNotice(db, decided))?.body).toBe("A curator approved it");
+  });
+
+  test("a new spot's photos: its uploads while pending; once approved, those on the spot, first photos and the cover", async () => {
+    const [first, second, third] = [await uploadPhoto(), await uploadPhoto(), await uploadPhoto()];
+    const id = await submitSpot([first!, second!, third!]);
+    const pending = await fromHistory(id);
+    expect([pending.photoCount, pending.photoKeys, pending.firstPhotos, pending.isCover]).toEqual([3, [await keyOf(first!), await keyOf(second!), await keyOf(third!)], false, false]);
+
+    const decided = SubmissionSchema.parse((await approve(id, { edits: { photoIds: [second, first] } })).body.data);
+    made.spots.push(decided.spotId!);
+    const approved = await fromHistory(id);
+    expect([approved.photoCount, approved.photoKeys, approved.firstPhotos, approved.isCover]).toEqual([2, [await keyOf(second!), await keyOf(first!)], true, true]);
+    expect(await approvedPhotoCount(id)).toBe(2);
+  });
+
+  test("an edit bringing the first photos to a bare spot says so; added after others' photos, it neither leads nor is first", async () => {
+    const bare = await bareSpot();
+    const photo = await uploadPhoto();
+    const first = newId();
+    expect((await call(`/v1/spot-edits/${first}`, json("PUT", rider, { spotId: bare, changes: {}, photos: [upload(photo)] }))).status).toBe(200);
+    expect((await approve(first)).status).toBe(200);
+    expect(await fromHistory(first)).toMatchObject({ photoCount: 1, photoKeys: [await keyOf(photo)], firstPhotos: true, isCover: true });
+
+    const busy = await bareSpot(2);
+    const later = await uploadPhoto();
+    const appended = newId();
+    expect((await call(`/v1/spot-edits/${appended}`, json("PUT", rider, { spotId: busy, changes: {}, photos: [upload(later)] }))).status).toBe(200);
+    expect((await approve(appended)).status).toBe(200);
+    expect(await fromHistory(appended)).toMatchObject({ photoCount: 1, firstPhotos: false, isCover: false });
+
+    const lead = await uploadPhoto();
+    const reordered = newId();
+    const base = await spotPhotoIds(busy);
+    const photoEdit = { base, order: [lead, ...base] };
+    expect((await call(`/v1/spot-edits/${reordered}`, json("PUT", rider, { spotId: busy, changes: {}, photos: [upload(lead)], photoEdit }))).status).toBe(200);
+    expect((await approve(reordered)).status).toBe(200);
+    expect(await fromHistory(reordered)).toMatchObject({ photoCount: 1, firstPhotos: false, isCover: true });
+    expect(await fromHistory(appended)).toMatchObject({ isCover: false });
+  });
+
+  test("a fact-only edit adds no photos; an approval stores how many photos it put on the spot, and an undo clears that and first photos", async () => {
+    const bare = await bareSpot();
+    const facts = newId();
+    expect((await call(`/v1/spot-edits/${facts}`, json("PUT", rider, { spotId: bare, changes: { title: "Bare Bank II" } }))).status).toBe(200);
+    expect((await approve(facts)).status).toBe(200);
+    expect(await fromHistory(facts)).toMatchObject({ photoCount: 0, photoKeys: [], firstPhotos: false, isCover: false });
+
+    const photo = await uploadPhoto();
+    const id = newId();
+    expect((await call(`/v1/spot-edits/${id}`, json("PUT", rider, { spotId: bare, changes: {}, photos: [upload(photo)] }))).status).toBe(200);
+    expect((await approve(id)).status).toBe(200);
+    expect(await approvedPhotoCount(id)).toBe(1);
+    expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
+    expect(await fromHistory(id)).toMatchObject({ status: "pending", photoCount: 1, firstPhotos: false, isCover: false });
+    expect(await approvedPhotoCount(id)).toBe(0);
+  });
+
+  test("a video's note is kept on it and used as the push body", async () => {
+    const spotId = await bareSpot();
+    const videoId = crypto.randomUUID();
+    const externalId = crypto.randomUUID().slice(0, 11);
+    await db.insert(spotVideo).values({ id: videoId, spotId, provider: "youtube", externalId, url: `https://www.youtube.com/watch?v=${externalId}`, submittedBy: rider.userId });
+    const [row] = await db.select({ updatedAt: spotVideo.updatedAt }).from(spotVideo).where(eq(spotVideo.id, videoId));
+    const approved = await call(`/v1/review/videos/${videoId}/approve`, json("POST", curator, { seenUpdatedAt: row!.updatedAt.toISOString(), note: "Clean line" }));
+    expect(approved.status).toBe(200);
+    const decided = VideoSubmissionSchema.parse(approved.body.data);
+    expect(decided.reviewNote).toBe("Clean line");
+    expect((await videoResultNotice(db, decided))?.body).toBe("“Clean line” · a curator");
+  });
+});

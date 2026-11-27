@@ -5,10 +5,14 @@ import { queryNumber } from "../lib/query.ts";
 import { respondError } from "../lib/respond.ts";
 import { answers, authedRoute, jsonBody } from "../lib/routes.ts";
 import { IdSchema } from "../lib/spot-schemas.ts";
-import { RejectReasonSchema, ReviewQueueSchema, SpotEditsSchema, SubmissionSchema } from "../lib/submission-schemas.ts";
+import { RejectReasonSchema, ReviewNoteSchema, ReviewQueueSchema, SpotEditsSchema, SubmissionSchema } from "../lib/submission-schemas.ts";
 import { limitWrites } from "../middleware/rate-limit.ts";
 import { findCityAfter } from "../services/city-places.ts";
-import { notifyAfter, reviewResultNotice, videoResultNotice } from "../services/notifications.ts";
+import { RULES } from "../lib/contribution-rules.ts";
+import { CuratorApplicationCardSchema, CuratorApplicationSchema } from "../lib/contributor-schemas.ts";
+import { requireRole } from "../middleware/require-role.ts";
+import { decideApplication, pendingApplications } from "../services/curators.ts";
+import { curatorApprovedNotice, curatorInviteNotice, notifyAfter, reviewResultNotice, videoResultNotice } from "../services/notifications.ts";
 import { approveSubmission, rejectSubmission, reviewQueue, undoDecision } from "../services/review.ts";
 import { approveVideo, rejectVideo, undoVideoDecision } from "../services/video-review.ts";
 import { VideoRejectReasonSchema, VideoSubmissionSchema } from "../lib/video-schemas.ts";
@@ -56,6 +60,7 @@ const approveRoute = authedRoute(
             description:
               "Sent by apps that show an edit's photos as the spot's whole list (kept, removed, reordered, added). An edit that changes the photos that way can't be approved without it",
           }),
+          note: ReviewNoteSchema,
         }),
       ),
     },
@@ -108,7 +113,7 @@ const approveVideoRoute = authedRoute(
     summary: "Show a video on its spot",
     request: {
       params: videoParams,
-      body: jsonBody(z.object({ seenUpdatedAt: seenVideoUpdatedAt })),
+      body: jsonBody(z.object({ seenUpdatedAt: seenVideoUpdatedAt, note: ReviewNoteSchema })),
     },
     responses: videoDecisionResponses,
   },
@@ -146,6 +151,52 @@ const undoVideoRoute = authedRoute(
   limitWrites("review"),
 );
 
+const getCuratorApplicationsRoute = authedRoute(
+  {
+    method: "get",
+    path: "/v1/review/curator-applications",
+    operationId: "getCuratorApplications",
+    tags: ["review"],
+    summary: "Applications to curate a city, waiting for an admin",
+    description: "Admins only. Oldest first, at most 200, with what the applicant has on the map there and their rejections in the last 90 days.",
+    responses: answers(z.object({ applications: z.array(CuratorApplicationCardSchema) }), "GetCuratorApplicationsResponse", "Pending applications"),
+  },
+  requireRole(),
+);
+
+const applicationParams = z.object({ applicationId: IdSchema });
+
+const approveApplicationRoute = authedRoute(
+  {
+    method: "post",
+    path: "/v1/review/curator-applications/{applicationId}/approve",
+    operationId: "approveCuratorApplication",
+    tags: ["review"],
+    summary: "Make the applicant the city's curator",
+    description:
+      "Admins only. Grants the city (lapsing after 90 days without a decision), makes a plain account an editor and tells them. Approving again returns it; a declined one is 409.",
+    request: { params: applicationParams },
+    responses: answers(CuratorApplicationSchema, "ApproveCuratorApplicationResponse", "The application, approved"),
+  },
+  requireRole(),
+  limitWrites("review"),
+);
+
+const declineApplicationRoute = authedRoute(
+  {
+    method: "post",
+    path: "/v1/review/curator-applications/{applicationId}/decline",
+    operationId: "declineCuratorApplication",
+    tags: ["review"],
+    summary: "Turn an application down",
+    description: "Admins only, unannounced. The applicant may apply for the city again after 90 days. Declining again returns it; an approved one is 409.",
+    request: { params: applicationParams },
+    responses: answers(CuratorApplicationSchema, "DeclineCuratorApplicationResponse", "The application, declined"),
+  },
+  requireRole(),
+  limitWrites("review"),
+);
+
 export const review = createRouter()
   .openapi(getReviewQueueRoute, async (c) => {
     const { cityId, limit } = c.req.valid("query");
@@ -158,6 +209,7 @@ export const review = createRouter()
     trackDecision(c, decided.value.kind === "edit_spot" ? "edit" : "spot", "approved", decided.value);
     findCityAfter(c, decided.value);
     await notifyAfter(c, (db) => reviewResultNotice(db, decided.value));
+    if (RULES.curators.invitePush) await notifyAfter(c, (db) => curatorInviteNotice(db, decided.value));
     return c.json(success(decided.value), 200);
   })
   .openapi(rejectRoute, async (c) => {
@@ -193,6 +245,20 @@ export const review = createRouter()
     if (decided.isErr()) return respondError(c, decided.error);
     trackDecision(c, "video", "undone", decided.value);
     return c.json(success(decided.value), 200);
+  })
+  .openapi(getCuratorApplicationsRoute, async (c) => c.json(success({ applications: await pendingApplications(c.var.database.db, 200) }), 200))
+  .openapi(approveApplicationRoute, async (c) => {
+    const decided = await decideApplication(c.var.database.db, c.var.user, c.req.valid("param").applicationId, "approved");
+    if (decided.isErr()) return respondError(c, decided.error);
+    const { userId, ...application } = decided.value;
+    await notifyAfter(c, async () => curatorApprovedNotice({ ...application, userId }));
+    return c.json(success(application), 200);
+  })
+  .openapi(declineApplicationRoute, async (c) => {
+    const decided = await decideApplication(c.var.database.db, c.var.user, c.req.valid("param").applicationId, "declined");
+    if (decided.isErr()) return respondError(c, decided.error);
+    const { userId: _, ...application } = decided.value;
+    return c.json(success(application), 200);
   });
 
 /** A repeated decision returns the row unchanged, so its `updatedAt` keeps it one event. */

@@ -57,6 +57,11 @@ describe.skipIf(!e2eUrl)("notifications (database)", () => {
     collectionId: null,
     rejectReason: null,
     removal: null,
+    reviewNote: null,
+    photoCount: 0,
+    photoKeys: [],
+    firstPhotos: false,
+    isCover: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });

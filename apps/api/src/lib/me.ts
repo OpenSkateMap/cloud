@@ -2,6 +2,7 @@ import { z } from "@hono/zod-openapi";
 import { RoleSchema } from "../auth/roles.ts";
 import type { CurrentUser } from "../env.ts";
 import { parsePushSettings, signPushIdentity } from "./buzzkit.ts";
+import { CuratorInviteSchema, CuratorProgressSchema } from "./contributor-schemas.ts";
 
 export const MeSchema = z
   .object({
@@ -13,14 +14,17 @@ export const MeSchema = z
     pushIdentity: z.string().nullable().openapi({
       description: "Pass to BuzzKit's identify as `identityHash` (the id is `id`); null while push isn't set up",
     }),
+    curatorInvite: CuratorInviteSchema.nullable().openapi({ description: "Set while you may apply to curate a city (`POST /v1/me/curator-applications`)" }),
+    curatorProgress: CuratorProgressSchema.nullable(),
   })
   .openapi("Me");
 
 export type Me = z.infer<typeof MeSchema>;
 
-export async function toMe(user: CurrentUser, env: unknown): Promise<Me> {
+export async function toMe(user: CurrentUser, env: unknown, curator: Pick<Me, "curatorInvite" | "curatorProgress">): Promise<Me> {
   const push = parsePushSettings(env);
   return {
+    ...curator,
     id: user.id,
     name: user.name,
     email: user.email,

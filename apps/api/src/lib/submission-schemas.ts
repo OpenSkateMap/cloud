@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { REJECT_REASONS, SPOT_EDIT_FIELDS, SUBMISSION_KINDS, SUBMISSION_STATUSES } from "@openskatemap/db/schema";
+import { REJECT_REASONS, REVIEW_NOTE_MAX, SPOT_EDIT_FIELDS, SUBMISSION_KINDS, SUBMISSION_STATUSES } from "@openskatemap/db/schema";
 import { CityNameSchema, IdSchema, NearbySpotSchema, ReviewerRoleSchema, SpotConditionSchema, SpotKindSchema, SpotPhotoClipSchema, SpotRemovalSchema } from "./spot-schemas.ts";
 import { VideoReviewCardSchema } from "./video-schemas.ts";
 
@@ -165,6 +165,13 @@ export const SubmissionSchema = z
     collectionId: z.string().nullable().openapi({ description: "Set for a private spot: the collection it went into" }),
     rejectReason: z.enum(REJECT_REASONS).nullable().openapi({ description: "Why a curator rejected it" }),
     removal: z.object(SpotRemovalSchema.shape).nullable().openapi({ description: "Set when an admin took its spot down: the history keeps the row and says why" }),
+    reviewNote: z.string().nullable().openapi({ description: "The approving curator's note to the submitter, if they wrote one" }),
+    photoCount: z.int().openapi({ description: "How many photos it adds: once approved, those of its photos on the spot now; before that, its new uploads" }),
+    photoKeys: z.array(z.string()).openapi({
+      description: "The keys of those photos, so the submitter can see their own pending photos on the spot; once approved, in the spot's order",
+    }),
+    firstPhotos: z.boolean().openapi({ description: "Approved, and the spot had no photo before its photos went on it" }),
+    isCover: z.boolean().openapi({ description: "Approved, and one of its photos is the spot's cover now" }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
@@ -196,6 +203,14 @@ export const SpotEditsSchema = z
 export type SpotEdits = z.infer<typeof SpotEditsSchema>;
 
 export const RejectReasonSchema = z.enum(REJECT_REASONS).openapi("RejectReason");
+
+export const ReviewNoteSchema = z
+  .string()
+  .trim()
+  .max(REVIEW_NOTE_MAX)
+  .optional()
+  .transform((note) => (note === "" ? undefined : note))
+  .openapi({ description: `A short word to the submitter (at most ${REVIEW_NOTE_MAX} characters), shown in their history and the approval push` });
 
 export const SpotSnapshotSchema = z
   .object({

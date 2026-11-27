@@ -99,9 +99,10 @@ describe.skipIf(!e2eUrl)("spots (database)", () => {
       cityId,
       kind: "plaza",
       cover: { key: `spots/${tag}/0.jpg`, width: 1200, height: 900 },
+      photoCount: 2,
       obstacles: ["ledges", "banks"],
     });
-    expect(local.get(id("macba"))).toMatchObject({ cityId, cover: null, obstacles: [] });
+    expect(local.get(id("macba"))).toMatchObject({ cityId, cover: null, photoCount: 0, obstacles: [] });
 
     const idle = await read(SyncPageSchema, `/v1/sync/spots?cursor=${cursor}`, { headers: rider.bearer });
     expect(idle).toEqual({ items: [], tombstones: [], nextCursor: cursor, hasMore: false, resetRequired: false });

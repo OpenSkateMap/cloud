@@ -25,6 +25,7 @@ const submissionColumns = {
   caption: spotVideo.caption,
   status: spotVideo.status,
   rejectReason: spotVideo.rejectReason,
+  reviewNote: spotVideo.reviewNote,
   createdAt: spotVideo.createdAt,
   updatedAt: spotVideo.updatedAt,
 };

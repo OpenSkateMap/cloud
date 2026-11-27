@@ -7,6 +7,7 @@ import { canSeeSpot } from "./collections.ts";
 import { approvedVideos } from "./videos.ts";
 import { noVotes, voteTotals } from "./votes.ts";
 import { hasBlocked } from "./people.ts";
+import { checkSummaries, noChecks } from "./spot-checks.ts";
 
 export const indexColumns = {
   id: spot.id,
@@ -17,6 +18,8 @@ export const indexColumns = {
   location: spot.location,
   version: spot.version,
   cover: { key: spotPhoto.r2Key, width: spotPhoto.width, height: spotPhoto.height, thumbhash: spotPhoto.thumbhash },
+  // Its own alias: the cover join already names spot_photo. Nested, so `spot.id` keeps its table in any select.
+  photoCount: sql<number>`(${sql`select count(*) from ${spotPhoto} counted where counted.spot_id = ${spot.id}`})`.mapWith(Number),
   obstacles: spot.obstacles,
 };
 
@@ -96,6 +99,7 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
   const photosBySpot = Map.groupBy(photos, (photo) => photo.spotId);
   const videosBySpot = await approvedVideos(db, viewerId, rows.map((row) => row.id));
   const votesBySpot = await voteTotals(db, viewerId, rows.map((row) => row.id));
+  const checksBySpot = await checkSummaries(db, rows.map((row) => row.id));
   const found = new Set(rows.map((row) => row.id));
   return {
     spots: rows.map(({ location, createdAt, addedBy, addedByBlocked, ...row }) => ({
@@ -110,6 +114,7 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
       })),
       videos: videosBySpot.get(row.id) ?? [],
       votes: votesBySpot.get(row.id) ?? noVotes,
+      ...(checksBySpot.get(row.id) ?? noChecks),
       createdAt: createdAt.toISOString(),
     })),
     missing: ids.filter((id) => !found.has(id)),

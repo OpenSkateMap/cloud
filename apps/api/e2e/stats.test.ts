@@ -1,0 +1,167 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { type Database, openDatabase, schema } from "@openskatemap/db";
+import { inArray } from "drizzle-orm";
+import { weekOfDate } from "../src/lib/contribution-rules.ts";
+import { ContributorStatsSchema } from "../src/lib/contributor-schemas.ts";
+import { activityWeeks, earnedBy, typicalReviewHours } from "../src/services/stats.ts";
+import { call, createRider, e2eUrl, read } from "./support.ts";
+
+const { reviewEvent, spot, spotCheck, spotVideo, submission, user } = schema;
+
+type Rider = Awaited<ReturnType<typeof createRider>>;
+type SubmissionRow = typeof submission.$inferInsert;
+
+const DAY = 86_400_000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
+
+describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
+  const database = e2eUrl ? openDatabase(e2eUrl) : undefined;
+  const tag = crypto.randomUUID().slice(0, 8);
+  const spotIds: string[] = [];
+  let db: Database;
+  let rider: Rider, other: Rider, curator: Rider, weekly: Rider;
+
+  const newSpot = async (fields: Partial<typeof spot.$inferInsert> = {}) => {
+    const id = `e2e-spot-${tag}-${crypto.randomUUID().slice(0, 8)}`;
+    spotIds.push(id);
+    await db.insert(spot).values({ id, title: "Stats Rail", kind: "street", location: { latitude: -60, longitude: 10 }, ...fields });
+    return id;
+  };
+  const approved = (by: Rider, spotId: string, fields: Partial<SubmissionRow> = {}) =>
+    db.insert(submission).values({
+      id: crypto.randomUUID(),
+      kind: "new_spot",
+      status: "approved",
+      submittedBy: by.userId,
+      title: "Stats Rail",
+      spotKind: "street",
+      location: { latitude: -60, longitude: 10 },
+      spotId,
+      reviewedBy: curator.userId,
+      reviewedAt: new Date(),
+      ...fields,
+    });
+  const edit = (by: Rider, spotId: string, changedFields: SubmissionRow["changedFields"], fields: Partial<SubmissionRow> = {}) =>
+    approved(by, spotId, { kind: "edit_spot", changedFields, ...fields });
+  const video = (by: Rider, spotId: string) => {
+    const externalId = crypto.randomUUID().slice(0, 11);
+    return db.insert(spotVideo).values({
+      id: crypto.randomUUID(),
+      spotId,
+      provider: "youtube",
+      externalId,
+      url: `https://www.youtube.com/watch?v=${externalId}`,
+      status: "approved",
+      submittedBy: by.userId,
+      reviewedBy: curator.userId,
+      reviewedAt: new Date(),
+    });
+  };
+
+  beforeAll(async () => {
+    db = (await database!).db;
+    [rider, other, curator, weekly] = [await createRider(db, "Points"), await createRider(db, "Other"), await createRider(db, "Stats Curator"), await createRider(db, "Weekly")];
+  });
+
+  afterAll(async () => {
+    const people = [rider, other, curator, weekly].map((who) => who.userId);
+    await db.delete(submission).where(inArray(submission.submittedBy, people));
+    await db.delete(spot).where(inArray(spot.id, spotIds));
+    await db.delete(user).where(inArray(user.id, people));
+    await (await database!).close();
+  });
+
+  test("points come with approval, capped per spot, taken back only for a takedown over a rule", async () => {
+    const first = await newSpot();
+    await approved(rider, first, { approvedPhotoCount: 4, firstPhotos: true });
+    await edit(rider, first, ["photos"], { approvedPhotoCount: 2 });
+
+    const others = await newSpot({ createdBy: other.userId });
+    await edit(rider, others, ["title"], { createdAt: daysAgo(10) });
+    await edit(rider, others, ["description", "photos"], { createdAt: daysAgo(9) });
+    await edit(rider, others, ["condition"], { createdAt: daysAgo(1) });
+    for (let clip = 0; clip < 3; clip += 1) await video(rider, others);
+
+    const duplicate = await newSpot({ status: "removed", removalReason: "duplicate", removedAt: new Date() });
+    await approved(rider, duplicate, { approvedPhotoCount: 1, firstPhotos: true });
+    const gone = await newSpot({ status: "removed", removalReason: "unsafe_or_gone", removedAt: new Date() });
+    await approved(rider, gone);
+
+    const bare = await newSpot();
+    await edit(other, bare, ["photos"], { approvedPhotoCount: 1, firstPhotos: true, reviewedAt: daysAgo(5) });
+    await edit(rider, bare, ["photos"], { approvedPhotoCount: 1, firstPhotos: true, reviewedAt: daysAgo(1) });
+
+    await approved(rider, await newSpot(), { status: "pending", reviewedBy: null, reviewedAt: null, spotId: null });
+    await db.insert(spotCheck).values([
+      { spotId: others, userId: rider.userId, answer: "skateable", accuracy: 5, atSpot: true, day: "2026-11-16", createdAt: new Date("2026-11-16T10:00:00Z") },
+      { spotId: others, userId: rider.userId, answer: "visited", accuracy: 5, atSpot: true, day: "2026-11-18", createdAt: new Date("2026-11-18T10:00:00Z") },
+      { spotId: first, userId: rider.userId, answer: "visited" },
+    ]);
+
+    expect(await earnedBy(db, rider.userId)).toEqual({ newSpots: 2, photos: 4, firstPhotoSpots: 1, videos: 2, factEdits: 2, checks: 1 });
+    expect(await earnedBy(db, other.userId)).toMatchObject({ photos: 1, firstPhotoSpots: 1 });
+    const stats = await read(ContributorStatsSchema, "/v1/me/stats", { headers: rider.bearer });
+    // 2 spots, 4 photos, one first-photos bonus, 2 videos, 2 fact edits, 1 check.
+    expect(stats).toMatchObject({ points: 50 + 20 + 10 + 20 + 10 + 2, level: 2, levelPoints: 50, nextLevelPoints: 150 });
+  });
+
+  test("a curator's decisions earn nothing but keep their week", async () => {
+    const spotId = await newSpot();
+    const decided = crypto.randomUUID();
+    await approved(other, spotId, { id: decided, reviewedBy: weekly.userId });
+    await db.insert(reviewEvent).values({ submissionId: decided, actorId: weekly.userId, action: "approve", createdAt: new Date("2026-10-07T12:00:00Z") });
+    const own = crypto.randomUUID();
+    await approved(weekly, spotId, { id: own, reviewedBy: weekly.userId, createdAt: new Date("2026-10-14T12:00:00Z") });
+    await db.insert(reviewEvent).values({ submissionId: own, actorId: weekly.userId, action: "approve", createdAt: new Date("2026-10-21T12:00:00Z") });
+
+    expect(await earnedBy(db, weekly.userId)).toMatchObject({ newSpots: 1 });
+    const { counted } = await activityWeeks(db, weekly.userId, "UTC");
+    expect(counted).toContain(weekOfDate("2026-10-05"));
+    expect(counted).toContain(weekOfDate("2026-10-12"));
+    expect(counted).not.toContain(weekOfDate("2026-10-19"));
+  });
+
+  test("a week locks at send, voided only by a spam rejection; checks count only at the spot; weeks follow the time zone", async () => {
+    const spotId = await newSpot();
+    const sunday = new Date("2026-11-22T23:30:00Z");
+    await approved(weekly, spotId, { status: "pending", reviewedBy: null, reviewedAt: null, spotId: null, createdAt: sunday });
+    await approved(weekly, spotId, { status: "rejected", rejectReason: "duplicate", spotId: null, createdAt: new Date("2026-11-04T12:00:00Z") });
+    await approved(weekly, spotId, { status: "rejected", rejectReason: "not_a_spot", spotId: null, createdAt: new Date("2026-10-28T12:00:00Z") });
+    await db.insert(spotCheck).values([
+      { spotId, userId: weekly.userId, answer: "visited", day: "2026-09-02", createdAt: new Date("2026-09-02T12:00:00Z") },
+      { spotId, userId: weekly.userId, answer: "knobbed", accuracy: 8, atSpot: true, day: "2026-09-09", createdAt: new Date("2026-09-09T12:00:00Z") },
+    ]);
+
+    const utc = (await activityWeeks(db, weekly.userId, "UTC")).counted;
+    expect(utc).toContain(weekOfDate("2026-11-16"));
+    expect(utc).not.toContain(weekOfDate("2026-11-23"));
+    expect(utc).toContain(weekOfDate("2026-11-02"));
+    expect(utc).not.toContain(weekOfDate("2026-10-26"));
+    expect(utc).toContain(weekOfDate("2026-09-07"));
+    expect(utc).not.toContain(weekOfDate("2026-08-31"));
+
+    const tokyo = (await activityWeeks(db, weekly.userId, "Asia/Tokyo")).counted;
+    expect(tokyo).toContain(weekOfDate("2026-11-23"));
+    expect(tokyo).not.toContain(weekOfDate("2026-11-16"));
+  });
+
+  test("the time zone must be an IANA name; the answer has every number", async () => {
+    for (const zone of ["Mars%2FBase", "%2B05%3A30", "UTC%2B5"]) {
+      const answer = await call(`/v1/me/stats?timeZone=${zone}`, { headers: weekly.bearer });
+      expect([answer.status, answer.body.error?.code]).toEqual([422, "validation_failed"]);
+    }
+    const stats = await read(ContributorStatsSchema, "/v1/me/stats?timeZone=America%2FLos_Angeles", { headers: weekly.bearer });
+    expect(stats.totalWeeks).toBeGreaterThanOrEqual(4);
+    expect(stats.bestStreakWeeks).toBeGreaterThanOrEqual(1);
+  });
+
+  test("the typical review time is a median over enough decisions", async () => {
+    const spotId = await newSpot();
+    for (let decision = 0; decision < 5; decision += 1) {
+      await approved(other, spotId, { createdAt: new Date(Date.now() - 2 * 3_600_000), reviewedAt: new Date() });
+    }
+    const hours = await typicalReviewHours(db);
+    expect(hours).not.toBeNull();
+    expect(hours!).toBeGreaterThanOrEqual(0);
+  });
+});

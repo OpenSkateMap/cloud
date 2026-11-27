@@ -162,7 +162,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **Locations** use the `point` column type (`packages/db/src/schema/geo.ts`): it writes EWKT with SRID 4326 and
   reads hex EWKB. Drizzle's built-in `geometry` drops the SRID, which a 4326 column rejects. Distances in meters use
   `::geography` on both sides, which matches the expression index `spot_location_geography_gist`.
-- **Light and heavy rows**: the sync index row is what the map needs (title, kind, condition, point, cover) plus
+- **Light and heavy rows**: the sync index row is what the map needs (title, kind, condition, point, cover, `photoCount`) plus
   what apps filter on offline (obstacles); everything else comes from `GET /v1/spots?ids=` for the spots on screen.
   The sync and the collections snapshot select the same `indexColumns` (`src/services/spots.ts`).
 
@@ -211,8 +211,14 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   resend; a decided one is returned unchanged. Another account's id is `forbidden`.
 - **Unused uploads go after a week.** The daily housekeeping cron (`sweep`, 03:30 UTC, `src/services/housekeeping.ts`)
   deletes uploads older than 7 days that nothing uses (`isUnusedUpload`: no submission, collection photo or avatar),
-  rows first and then their R2 objects once the connection is closed, up to 1,000 a day, and expired sessions.
+  rows first and then their R2 objects once the connection is closed, up to 1,000 a day, and expired sessions; it also
+  lapses quiet curators (see Review).
 - **A new spot may have no photo** (Ertem, 2026-10-30; 0–10): it shows its kind until an edit adds one.
+- **The history says what each contribution did** (`loadSubmissions`, so review cards carry it too): `photoCount` and
+  `photoKeys` are its new uploads until it's approved, then those of them on the spot now in the spot's order
+  (`photoKeysOnSpot`: a spot photo is tied to its upload by the R2 key, unique per upload), so the submitter can show their
+  own pending photos on the spot; `isCover` when one of them leads the spot. `firstPhotos` is stored at approval
+  (`first_photos`, cleared by an undo) because later edits can't tell whether the spot had photos before.
 - **Photos first, then the submission.** A submission referencing a photo the same account hasn't uploaded is a 422
   with `details.missingPhotos`.
 - **Metadata never reaches storage.** `cleanJpeg()` (`src/lib/jpeg.ts`) keeps only what decodes the image (an allowlist:
@@ -238,19 +244,19 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   | (per address) | everything under `/v1`, before anything else | `ADDRESS_LIMITER` (1005) | 3,000/min per IP or IPv6 /64 |
   | (per account, or address without a token) | everything under `/v1` | `API_LIMITER` (1001) | 600/min |
   | (per address) | `POST /v1/auth/apple` | `AUTH_LIMITER` (1002) | 20/min |
-  | `contributions` | submissions, spot edits, photo and clip uploads, videos | `WRITE_LIMITER` (1003) | 60/min (a 10-photo spot is 11) |
+  | `contributions` | submissions, spot edits, photo and clip uploads, videos, spot checks | `WRITE_LIMITER` (1003) | 60/min (a 10-photo spot is 11) |
   | `votes` | `PUT /v1/spots/{id}/vote` | `WRITE_LIMITER` | 60/min |
   | `collections` | save/delete a collection, add/remove spots, change a role, remove a member, cancel an invite, answer an invitation or a request | `WRITE_LIMITER` | 60/min |
-  | `review` | approve/reject/undo spots, edits and videos; take a spot down or restore it | `WRITE_LIMITER` | 60/min |
+  | `review` | approve/reject/undo spots, edits and videos; take a spot down or restore it; decide a curator application | `WRITE_LIMITER` | 60/min |
   | `profile` | profile, block, unblock | `WRITE_LIMITER` | 60/min |
-  | `outreach` | invite to a collection (@username or email), ask to join one, report | `OUTREACH_LIMITER` (1004) | 10/min |
+  | `outreach` | invite to a collection (@username or email), ask to join one, report, apply to curate a city | `OUTREACH_LIMITER` (1004) | 10/min |
 - **Accounts can be deleted; contributions stay.** `submitted_by` and `uploaded_by` become null, and the photos
   stay with their submissions. Videos stay too, without attribution.
 
 ## Review
 
 - **Who reviews where** (`reviewerRole()`, `src/services/review.ts`): curators decide everything in their cities
-  (`city_editor`, granted by `grant-editor`, counted only while the account's role is `editor`); admins everywhere, including submissions outside every city. A curator decides an
+  (`city_editor`, granted by `grant-editor` or an approved application, see below, counted only while the account's role is `editor`); admins everywhere, including submissions outside every city. A curator decides an
   edit only when they curate both the spot's city and the one the edit puts it in (`reviewerRole`'s `fromCityId`), so
   an edit moving a spot between cities is for admins or a curator of both, and isn't in anyone else's queue. **Code owners** (Ertem, 2026-10-18): anyone decides the
   changes others suggest to a spot they added (`spot.created_by`): edits, the photos they bring, and videos, as
@@ -275,10 +281,27 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   publishes content they never looked at.
 - **Undo:** the reviewer, within ten minutes, or an admin, any time. Undoing an approval tombstones the spot; a new
   approval brings back the same spot id, so apps update the same pin.
+- **City curators by invitation** (`src/services/curators.ts`, numbers in `RULES.curators`): someone may apply to curate
+  a city with 10 of their new spots on the map there (published, public; edits don't count), nothing of theirs (spots,
+  edits, videos) rejected by a curator or admin in 30 days (a spot owner turning down an edit to their own spot doesn't
+  count), no `city_editor` row there, no application waiting and none declined in 90 days;
+  admins never. `GET /v1/me` (and sign-in) carries `curatorInvite` (the eligible city with the most spots) and, from 5
+  spots short of 10, `curatorProgress`. `POST /v1/me/curator-applications` is 409 unless the city is eligible (a partial
+  unique index keeps one waiting per person and city). Admins list them (`GET /v1/review/curator-applications`) and approve
+  (grants the city with `granted_via = 'application'`, makes a plain account an editor, pushes "You're a <City> curator") or
+  decline (unannounced). The approval that brings someone's spots in a city to exactly 10 pushes the invitation
+  (`curatorInviteNotice`) once `RULES.curators.invitePush` is on: it's held until an app that can apply ships, and its
+  idempotency key (person and city) keeps it to one send after. The housekeeping cron takes back application grants older than 90 days from editors who decided
+  nothing in 90 days (`lapseCurators`; `decisionOnOthers` is the one rule for "a decision", shared with the streak), and makes
+  them `user` again once no city is left; `grant-editor` grants (`script`, written over an application grant, so a city the
+  script granted never lapses) and admins are never touched.
+- **Curator notes**: approving a spot, an edit or a video takes an optional `note` (trimmed, at most `REVIEW_NOTE_MAX`, 140; CHECK
+  on `review_note`), cleared by an undo. The submitter sees it in the history (`reviewNote`) and as the approval push's body
+  (`“Great angle” · a curator`, or `· the spot's owner`); without one the body says who approved it.
 
 ## Spot edits
 
-- **An admin's edit applies at once** (Ertem, 2026-10-19): the route approves it as its author right after saving (`approveSubmission`), so it's recorded and undoable like any approval and never queued or announced; if that approval fails it stays a pending suggestion. A resend of a decided edit returns the decision, even though the spot may already say what it asked for.
+- **An admin's edit applies at once** (Ertem, 2026-10-19): the route approves it as its author right after saving (`approvedByAdmin`, `src/services/review.ts`; an admin's knobbed or gone spot check goes the same way), so it's recorded and undoable like any approval and never queued or announced; if that approval fails it stays a pending suggestion. A resend of a decided edit returns the decision, even though the spot may already say what it asked for.
 - **A suggested edit is a submission of kind `edit_spot`**. `PUT /v1/spot-edits/{id}` (`saveSpotEdit`, `src/services/spot-edits.ts`) follows the submission id rules (outbox id, a pending edit replaced, a decided one returned unchanged, photos first). Only real changes count: values equal to the spot's are dropped (obstacles compare as a set), nothing left is a 422, and a private, removed or unknown spot is a 404. The row holds the spot as the edit proposes it, `spot_id` is the spot it changes and `changed_fields` names what it changes (`submission_edit_shape` CHECK: a new spot changes nothing, an edit changes something).
 - **Photos** (Ertem, 2026-10-30): an edit carries the spot's whole photo list as `photoEdit` (`order`: the spot's photos it keeps and its new uploads, the cover first; `base`: the list its editor showed, and `order` names only those and its uploads), so it reorders, removes and adds. Its `submission_photo` rows are new uploads (`photo_id`) or the spot's photos it keeps (`spot_photo_id`, no foreign key: a kept photo that's gone is skipped on read, and comes back if an undo restores it); `base_photo_ids` stores the base, and `photos` is in `changed_fields` only when approving it now would change the spot's photos. An edit without `photoEdit` (1.0.1) keeps the old shape: only the photos it adds, `base_photo_ids` null, and approval appends them.
 - **Review:** the card carries `current` (the spot as it is now, with `removedPhotoCount`: the base's photos still on the spot that the edit leaves out) instead of nearby duplicates; `SubmissionPhoto.existing` marks the spot's own photos. Approve (`applyEdit`) writes only the changed fields, with the curator's adjustments winning, and makes the spot's photos the edit's list (`mergePhotoOrder`, `src/lib/photo-order.ts`, then `setPhotos`: new ones with uploader credit as usual): the photos it kept in its own order only if it reordered them (otherwise as the spot has them then, so a cover chosen since stays), none that are gone, then any the spot gained since the base; it moves the version. A whole-list photo change (`base_photo_ids` set, `photos` changed) is approved only with `wholePhotoList: true`, else 422 "Update OpenSkateMap to review changes to a spot's photos": 1.0.1 shows reviewers (curators and spot owners) its photos as additions, so they'd approve removals they never saw. An admin's own edit sends it. The approve event records what it replaced and the photos before (whole rows) and after. Undo (`revertEdit`) puts back each field the edit changed unless something changed it since, and the old photos (removed ones under their ids, unattributed if the uploader's account is gone, in the old order) while the spot's photos are still what the approval left. An approved edit counts in the editor's stats like any approved submission; "added by" stays with the spot's creator.
@@ -335,6 +358,41 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **Votes are personal data**: they cascade away with the account, and nobody else sees who voted, only totals.
   A removed spot keeps its rows harmlessly; details never return it.
 
+## Spot checks
+
+- **"Still skateable?" and "I was here"** (`spot_check`, `POST /v1/spots/{spotId}/checks`, `src/services/spot-checks.ts`):
+  one check per rider, spot and UTC day (`day`, unique with both); sending again that day replaces it under the same id.
+  Published public spots only (404). `skateable` and `visited` confirm at once: spot details carry `lastCheckedAt` and
+  `checksLast30Days` (confirmations only). A check never touches the spot row, so it never moves the version or reaches the sync.
+- **knobbed and gone go to curators**: the first such report while no condition edit of the spot is waiting becomes an
+  ordinary edit by the reporter (`saveSpotEdit`, proposing `knobbed` or `demolished`) under the check's id, so a repeat that
+  day lands on the same edit; the queue, pushes and decisions are the edit pipeline's. An admin's applies at once
+  (`approvedByAdmin`, as their edits do). A report the spot already says sends nothing.
+- **At the spot** (`at_spot`, decided when the check is saved, `RULES.atSpot`): within 150 m of the spot with a reported
+  `accuracy` of at most 100 m. Only those count for the streak, and only confirmations there are paid (`paidChecks`: one per
+  spot per UTC week, five a UTC day); the answer says `atSpot` and `counted`. A check without a location is kept, never paid
+  or counted. **The location is never stored**: it decides `at_spot` at write time and only `at_spot` and `accuracy` are
+  kept. Checks cascade away with the account.
+
+## Points, levels and streaks
+
+- **`GET /v1/me/stats?timeZone=`** (`src/services/stats.ts`) computes everything on read from submissions, videos, spot
+  checks and review events, so there are no counters to keep in step. Every number is in `RULES`
+  (`src/lib/contribution-rules.ts`, unit-tested): tune them there. The zone must be an IANA name (`TimeZoneSchema`: Postgres
+  reads a bare `+05:30` with POSIX's inverted sign); UTC by default.
+- **Points come with approval only**, for what's still on the map (a spot taken down for a rule takes its points back;
+  `unsafe_or_gone` doesn't, `RULES.keepsPoints`): a new spot 25; a photo or clip 5 (a clip is a photo that plays, so it
+  counts once), three per spot and person, counted from `approved_photo_count` (stored at approval, so an edit replacing
+  them later doesn't take them back; 0038 backfilled older approvals from the photos still on the spot); 10 once per spot, to whoever's `first_photos` approval came first; a video
+  link 10, two per spot; an edit changing facts 5, once per spot in 7 days; a confirmation made at the spot 2 (`paidChecks`).
+  Curators' decisions earn nothing. Levels follow `RULES.levels.thresholds`, then one more every 2,000.
+- **Weeks** run Monday to Sunday in the zone. One counts when the person sent a spot, an edit or a video (pending counts:
+  it locks at send, and only a spam rejection voids it, `RULES.spam`: `not_a_spot`, `not_skating`, `inappropriate`),
+  made a check at the spot, or decided someone else's change (their `review_event`). A missed week spends a banked rest
+  week (one per 4 in a row, at most 2), which keeps the run without adding to it (`streakOf`). Sends can't be withdrawn
+  yet; one that's deleted later voids its week by itself.
+- `typicalReviewHours` is everyone's median from sending to a decision over 90 days, null under 5 decisions.
+
 ## Collections and private spots
 
 - **Collections**: a rider's set of spots under their own id (`PUT /v1/collections/{id}`, idempotent). Changing
@@ -390,7 +448,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `city_id`, which `saveCity()` keeps current; a decided submission's own `city_id` never moves); `joinedAt` is `user.createdAt`.
 - **Blocks** (`user_block`): the blocker no longer sees the blocked person's name on spots (added by, photo
   credit), and the blocked person gets `not_found` for the blocker's profile.
-- **Deleting an account** (`deleteAccount`) cascades its votes away, and also deletes its unused uploads (the avatar, photos and clips never submitted),
+- **Deleting an account** (`deleteAccount`) cascades its votes and spot checks away, and also deletes its unused uploads (the avatar, photos and clips never submitted),
   both rows and R2 objects. Submitted photos stay without attribution.
 - **Reports** (`report`, App Store guideline 1.2) go to admins; the target must exist. Admins work them in the
   database for now.
@@ -412,7 +470,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 
   | Topic | When | To |
   |---|---|---|
-  | `review-results` | a curator or the spot's owner approves or rejects a new spot, an edit or a video | the submitter (never for private spots) |
+  | `review-results` | a curator or the spot's owner approves or rejects a new spot, an edit or a video; an approval brings someone's spots in a city to 10 (held: `RULES.curators.invitePush`); an admin approves a curator application | the submitter (never for private spots); the person invited; the new curator |
   | `spot-changes` | someone suggests an edit to, or adds a video of, a spot you added | the spot's owner |
   | `review-queue` | a pending submission or video arrives (first time only), or is still waiting (daily cron) | the city's editors, then admins (see Review); never the sender or the owner |
   | `collection-invites` | an invite by @username; a request to join; a request let in | the invitee; the owner and admins; the person let in (email invites tell nobody until they open the app) |

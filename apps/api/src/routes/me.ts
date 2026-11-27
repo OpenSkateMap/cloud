@@ -3,8 +3,13 @@ import { success } from "../lib/envelope.ts";
 import { MeSchema, toMe } from "../lib/me.ts";
 import { createRouter } from "../lib/openapi-app.ts";
 import { parseAppleTokenSettings } from "../lib/auth-settings.ts";
-import { answers, authedRoute } from "../lib/routes.ts";
+import { answers, authedRoute, jsonBody } from "../lib/routes.ts";
+import { ContributorStatsSchema, CuratorApplicationDraftSchema, CuratorApplicationSchema, TimeZoneSchema } from "../lib/contributor-schemas.ts";
+import { reply } from "../lib/respond.ts";
+import { limitWrites } from "../middleware/rate-limit.ts";
 import { deleteAccount, eraseElsewhere } from "../services/account.ts";
+import { applyToCurate, curatorStanding } from "../services/curators.ts";
+import { contributorStats } from "../services/stats.ts";
 
 const getMeRoute = authedRoute({
   method: "get",
@@ -26,8 +31,37 @@ const deleteMeRoute = authedRoute({
   responses: answers(z.object({ deleted: z.literal(true) }), "DeleteMeResponse", "The account no longer exists"),
 });
 
+const getMyStatsRoute = authedRoute({
+  method: "get",
+  path: "/v1/me/stats",
+  operationId: "getMyStats",
+  tags: ["contribute"],
+  summary: "Your points, level and weekly streak",
+  description:
+    "Computed on every call from what you sent and what curators decided. Points come only with approval (a new spot 25; a photo 5, three per spot, and 10 once for a spot's first photos; a video link 10, two per spot; a fact edit 5, once per spot a week; a check made at the spot 2, once per spot a week and five a day). A week counts when you sent anything (rejections keep it unless as spam), checked a spot there, or decided someone's change.",
+  request: { query: z.object({ timeZone: TimeZoneSchema.default("UTC") }) },
+  responses: answers(ContributorStatsSchema, "GetMyStatsResponse", "Your numbers now"),
+});
+
+const applyToCurateRoute = authedRoute(
+  {
+    method: "post",
+    path: "/v1/me/curator-applications",
+    operationId: "applyToCurate",
+    tags: ["account"],
+    summary: "Apply to curate a city",
+    description:
+      "Open while `Me.curatorInvite` names the city: 10 of your new spots on the map there, nothing of yours rejected in 30 days, not its curator yet, no application waiting and none declined in 90 days. Otherwise, or once one is waiting, 409. Admins decide.",
+    request: { body: jsonBody(CuratorApplicationDraftSchema) },
+    responses: answers(CuratorApplicationSchema, "ApplyToCurateResponse", "Your application, waiting for an admin"),
+  },
+  limitWrites("outreach"),
+);
+
 export const me = createRouter()
-  .openapi(getMeRoute, async (c) => c.json(success(await toMe(c.var.user, c.env)), 200))
+  .openapi(getMeRoute, async (c) => c.json(success(await toMe(c.var.user, c.env, await curatorStanding(c.var.database.db, c.var.user))), 200))
+  .openapi(getMyStatsRoute, async (c) => c.json(success(await contributorStats(c.var.database.db, c.var.user.id, c.req.valid("query").timeZone)), 200))
+  .openapi(applyToCurateRoute, async (c) => reply(c, await applyToCurate(c.var.database.db, c.var.user, c.req.valid("json"))))
   .openapi(deleteMeRoute, async (c) => {
     await deleteAccount(c.var.database.db, c.env.PHOTOS, c.var.user.id, { apple: parseAppleTokenSettings(c.env) });
     for (const erasure of eraseElsewhere(c.env, c.var.user.id)) c.executionCtx.waitUntil(erasure);

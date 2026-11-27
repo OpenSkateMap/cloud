@@ -18,7 +18,12 @@ try {
     if (!city) return { ok: false, text: `No city with slug ${slug}` };
     if (!account) return { ok: false, text: `No account ${userId}` };
     if (!values.revoke) {
-      await tx.insert(schema.cityEditor).values({ cityId: city.id, userId }).onConflictDoNothing();
+      // A script grant replaces one by application, so the lapse never takes it back.
+      const granted = { grantedVia: "script" as const, grantedAt: new Date(), grantedBy: null };
+      await tx
+        .insert(schema.cityEditor)
+        .values({ cityId: city.id, userId, ...granted })
+        .onConflictDoUpdate({ target: [schema.cityEditor.cityId, schema.cityEditor.userId], set: granted });
       if (account.role === "user") await tx.update(schema.user).set({ role: "editor", updatedAt: new Date() }).where(eq(schema.user.id, userId));
       return { ok: true, text: `${userId} now reviews ${city.name}` };
     }

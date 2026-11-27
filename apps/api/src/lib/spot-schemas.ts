@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { CITY_LANGUAGES, SPOT_CONDITIONS, SPOT_KINDS, SPOT_REMOVAL_REASONS, SPOT_VISIBILITIES, VIDEO_PROVIDERS } from "@openskatemap/db/schema";
+import { CITY_LANGUAGES, SPOT_CHECK_ANSWERS, SPOT_CONDITIONS, SPOT_KINDS, SPOT_REMOVAL_REASONS, SPOT_VISIBILITIES, VIDEO_PROVIDERS } from "@openskatemap/db/schema";
 
 export const SpotKindSchema = z.enum(SPOT_KINDS).openapi("SpotKind");
 export const SpotConditionSchema = z.enum(SPOT_CONDITIONS).openapi("SpotCondition");
@@ -47,6 +47,7 @@ export const SpotIndexRowSchema = z
     longitude,
     version: z.int().openapi({ description: "Increases with every change to any spot; the sync cursor" }),
     cover: SpotCoverSchema.nullable(),
+    photoCount: z.int().min(0).openapi({ description: "How many photos the spot has; changes only with them, which moves the version" }),
     obstacles: z.array(z.string()).openapi({ description: "What's there to skate (ledges, rails, …), so apps can filter the map offline" }),
   })
   .openapi("SpotIndexRow");
@@ -158,6 +159,8 @@ export const SpotDetailSchema = z
     addedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
     videos: z.array(SpotVideoSchema).openapi({ description: "Approved YouTube and Instagram videos of the spot, oldest first" }),
     votes: SpotVotesSchema,
+    lastCheckedAt: z.iso.datetime().nullable().openapi({ description: "When someone last confirmed it (still skateable, or was here); null if nobody has" }),
+    checksLast30Days: z.int().min(0).openapi({ description: "How many confirmations (still skateable, or was here) it had in the last 30 days" }),
     createdAt: z.iso.datetime(),
   })
   .openapi("SpotDetail");
@@ -168,6 +171,41 @@ export const SpotDetailsSchema = z
     missing: z.array(z.string()).openapi({ description: "Requested ids that are not published spots you can see; stop asking for them" }),
   })
   .openapi("SpotDetails");
+
+export const SpotCheckAnswerSchema = z.enum(SPOT_CHECK_ANSWERS).openapi("SpotCheckAnswer", {
+  description: "skateable (still skateable) and visited (I was here) confirm the spot at once; knobbed and gone go to curators as a condition edit",
+});
+
+export const SpotCheckDraftSchema = z
+  .object({
+    answer: SpotCheckAnswerSchema,
+    latitude: latitude.optional(),
+    longitude: longitude.optional(),
+    accuracy: z.number().min(0).max(100_000).optional().openapi({ description: "The location's accuracy in metres, as the phone reports it; only with a location" }),
+  })
+  .refine((draft) => (draft.latitude === undefined) === (draft.longitude === undefined), "Send both latitude and longitude, or neither")
+  .refine((draft) => draft.accuracy === undefined || draft.latitude !== undefined, "Send accuracy only with a location")
+  .openapi("SpotCheckDraft", {
+    description:
+      "The location only decides whether the check was made at the spot and isn't stored. Without one the check is kept but never paid or counted for the streak",
+  });
+
+export const SpotCheckSchema = z
+  .object({
+    id: z.string(),
+    spotId: z.string(),
+    answer: SpotCheckAnswerSchema,
+    createdAt: z.iso.datetime(),
+    atSpot: z.boolean().openapi({ description: "Made at the spot: within 150 m of it, with a location accurate to 100 m. Only these count for the streak" }),
+    counted: z.boolean().openapi({
+      description: "It earned points: a confirmation made at the spot, the first paid one for this spot this week (UTC), within the day's five",
+    }),
+    editId: z.string().nullable().openapi({
+      description:
+        "For knobbed or gone: the edit it sent to curators (a submission in your history). Null when it only confirms, the spot already says so, or another report is waiting",
+    }),
+  })
+  .openapi("SpotCheck");
 
 export const NearbySpotSchema = z
   .object({ id: z.string(), title: z.string(), kind: SpotKindSchema, latitude, longitude, distanceMeters: z.int() })
@@ -238,6 +276,8 @@ export type CityBoundary = z.infer<typeof CityBoundarySchema>;
 export type SpotVideo = z.infer<typeof SpotVideoSchema>;
 export type SpotVotes = z.infer<typeof SpotVotesSchema>;
 export type SpotScores = z.infer<typeof SpotScoresSchema>;
+export type SpotCheck = z.infer<typeof SpotCheckSchema>;
+export type SpotCheckDraft = z.infer<typeof SpotCheckDraftSchema>;
 
 export type SpotCard = z.infer<typeof SpotCardSchema>;
 

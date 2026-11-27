@@ -8,6 +8,8 @@ import { PUSH_TOPICS, type PushMessage, parsePushSettings, sendPush } from "../l
 import { logFailure } from "../lib/log.ts";
 import type { Submission } from "../lib/submission-schemas.ts";
 import type { VideoSubmission } from "../lib/video-schemas.ts";
+import { RoleSchema } from "../auth/roles.ts";
+import { newlyEligibleCity } from "./curators.ts";
 import { curatorCities } from "./review.ts";
 import { isPrivateSubmission } from "./submissions.ts";
 
@@ -44,6 +46,9 @@ export async function notifyAfter(c: Context<AppEnv>, compose: (db: Database) =>
 const decidedBy = (byOwner: boolean, approved: boolean) =>
   byOwner ? (approved ? "The spot's owner approved it" : "The spot's owner looked at it") : approved ? "A curator approved it" : "A curator looked at it";
 
+const approvalBody = (byOwner: boolean, note: string | null) =>
+  note === null ? decidedBy(byOwner, true) : `“${note}” · ${byOwner ? "the spot's owner" : "a curator"}`;
+
 export async function reviewResultNotice(db: Database, decided: Submission): Promise<PushMessage | undefined> {
   if (decided.status === "pending") return undefined;
   const [row] = await db
@@ -61,7 +66,7 @@ export async function reviewResultNotice(db: Database, decided: Submission): Pro
     title: approved
       ? isEdit ? `Your edit to ${decided.title} is live` : `${decided.title} is on the map`
       : isEdit ? `Your edit to ${decided.title} wasn't applied` : `${decided.title} wasn't added`,
-    body: approved || decided.rejectReason === null ? decidedBy(byOwner, approved) : SPOT_REJECT_REASONS[decided.rejectReason],
+    body: approved ? approvalBody(byOwner, decided.reviewNote) : decided.rejectReason === null ? decidedBy(byOwner, false) : SPOT_REJECT_REASONS[decided.rejectReason],
     destination: approved && decided.spotId !== null ? { deepLink: spotLink(decided.spotId) } : { action: { name: "open_contribute" } },
     idempotencyKey: `review-result-${decided.id}-${decided.status}-${decided.updatedAt}`,
   };
@@ -87,9 +92,43 @@ export async function videoResultNotice(db: Database, decided: VideoSubmission):
     audience: { to: [row.submitterId] },
     topic: PUSH_TOPICS.reviewResults,
     title: approved ? `Your video of ${row.spotTitle} is up` : `Your video of ${row.spotTitle} wasn't added`,
-    body: approved || decided.rejectReason === null ? decidedBy(byOwner, approved) : VIDEO_REJECT_REASONS[decided.rejectReason],
+    body: approved ? approvalBody(byOwner, decided.reviewNote) : decided.rejectReason === null ? decidedBy(byOwner, false) : VIDEO_REJECT_REASONS[decided.rejectReason],
     destination: { deepLink: spotLink(row.spotId) },
     idempotencyKey: `video-result-${decided.id}-${decided.status}-${decided.updatedAt}`,
+  };
+}
+
+/** After a new spot's approval: the submitter's spots in its city just reached the mark for applying to curate it. */
+export async function curatorInviteNotice(db: Database, decided: Submission): Promise<PushMessage | undefined> {
+  if (decided.kind !== "new_spot" || decided.status !== "approved" || decided.spotId === null) return undefined;
+  const [row] = await db
+    .select({ id: user.id, name: user.name, email: user.email, role: user.role, createdAt: user.createdAt, cityId: spot.cityId })
+    .from(submission)
+    .innerJoin(user, eq(user.id, submission.submittedBy))
+    .innerJoin(spot, eq(spot.id, submission.spotId))
+    .where(eq(submission.id, decided.id));
+  if (!row?.cityId) return undefined;
+  const { cityId, role, ...person } = row;
+  const invite = await newlyEligibleCity(db, { ...person, role: RoleSchema.catch("user").parse(role) }, cityId);
+  if (!invite) return undefined;
+  return {
+    audience: { to: [person.id] },
+    topic: PUSH_TOPICS.reviewResults,
+    title: `You've put ${invite.spotsOnMap} ${invite.cityName} spots on the map`,
+    body: "Want to help check what comes in?",
+    destination: { action: { name: "open_contribute" } },
+    idempotencyKey: `curator-invite-${person.id}-${cityId}`,
+  };
+}
+
+export function curatorApprovedNotice(application: { id: string; userId: string; cityName: string }): PushMessage {
+  return {
+    audience: { to: [application.userId] },
+    topic: PUSH_TOPICS.reviewResults,
+    title: `You're a ${application.cityName} curator`,
+    body: `New ${application.cityName} spots and photos come to you to check.`,
+    destination: { action: { name: "open_review_queue" } },
+    idempotencyKey: `curator-approved-${application.id}`,
   };
 }
 

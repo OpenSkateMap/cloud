@@ -1,0 +1,1 @@
+CREATE INDEX "spot_video_submitted_by_idx" ON "spot_video" USING btree ("submitted_by");

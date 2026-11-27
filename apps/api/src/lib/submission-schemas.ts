@@ -165,7 +165,7 @@ export const SubmissionSchema = z
     collectionId: z.string().nullable().openapi({ description: "Set for a private spot: the collection it went into" }),
     rejectReason: z.enum(REJECT_REASONS).nullable().openapi({ description: "Why a curator rejected it" }),
     removal: z.object(SpotRemovalSchema.shape).nullable().openapi({ description: "Set when an admin took its spot down: the history keeps the row and says why" }),
-    reviewNote: z.string().nullable().openapi({ description: "The approving curator's note to the submitter, if they wrote one" }),
+    reviewNote: z.string().nullable().optional().openapi({ description: "The approving curator's note to the submitter, if they wrote one" }),
     photoCount: z.int().openapi({ description: "How many photos it adds: once approved, those of its photos on the spot now; before that, its new uploads" }),
     photoKeys: z.array(z.string()).openapi({
       description: "The keys of those photos, so the submitter can see their own pending photos on the spot; once approved, in the spot's order",

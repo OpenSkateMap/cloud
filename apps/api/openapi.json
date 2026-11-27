@@ -167,7 +167,29 @@
             "description": "Pass to BuzzKit's identify as `identityHash` (the id is `id`); null while push isn't set up"
           },
           "curatorInvite": {
-            "$ref": "#/components/schemas/CuratorInvite"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "cityId": {
+                "type": "string"
+              },
+              "cityName": {
+                "type": "string"
+              },
+              "spotsOnMap": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Your approved new spots in the city that are on the map"
+              }
+            },
+            "required": [
+              "cityId",
+              "cityName",
+              "spotsOnMap"
+            ],
+            "description": "Set while you may apply to curate a city (`POST /v1/me/curator-applications`)"
           },
           "curatorProgress": {
             "$ref": "#/components/schemas/CuratorProgress"
@@ -179,9 +201,7 @@
           "email",
           "role",
           "createdAt",
-          "pushIdentity",
-          "curatorInvite",
-          "curatorProgress"
+          "pushIdentity"
         ]
       },
       "Role": {
@@ -191,31 +211,6 @@
           "editor",
           "admin"
         ]
-      },
-      "CuratorInvite": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "cityId": {
-            "type": "string"
-          },
-          "cityName": {
-            "type": "string"
-          },
-          "spotsOnMap": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Your approved new spots in the city that are on the map"
-          }
-        },
-        "required": [
-          "cityId",
-          "cityName",
-          "spotsOnMap"
-        ],
-        "description": "Set while you may apply to curate a city (`POST /v1/me/curator-applications`)"
       },
       "CuratorProgress": {
         "type": [
@@ -987,7 +982,6 @@
           "addedBy",
           "videos",
           "votes",
-          "lastCheckedAt",
           "checksLast30Days",
           "createdAt"
         ]
@@ -1759,7 +1753,6 @@
           "collectionId",
           "rejectReason",
           "removal",
-          "reviewNote",
           "photoCount",
           "photoKeys",
           "firstPhotos",
@@ -2253,7 +2246,6 @@
           "createdAt",
           "status",
           "rejectReason",
-          "reviewNote",
           "updatedAt"
         ]
       },

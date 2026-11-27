@@ -66,7 +66,7 @@ export async function reviewResultNotice(db: Database, decided: Submission): Pro
     title: approved
       ? isEdit ? `Your edit to ${decided.title} is live` : `${decided.title} is on the map`
       : isEdit ? `Your edit to ${decided.title} wasn't applied` : `${decided.title} wasn't added`,
-    body: approved ? approvalBody(byOwner, decided.reviewNote) : decided.rejectReason === null ? decidedBy(byOwner, false) : SPOT_REJECT_REASONS[decided.rejectReason],
+    body: approved ? approvalBody(byOwner, decided.reviewNote ?? null) : decided.rejectReason === null ? decidedBy(byOwner, false) : SPOT_REJECT_REASONS[decided.rejectReason],
     destination: approved && decided.spotId !== null ? { deepLink: spotLink(decided.spotId) } : { action: { name: "open_contribute" } },
     idempotencyKey: `review-result-${decided.id}-${decided.status}-${decided.updatedAt}`,
   };
@@ -92,7 +92,7 @@ export async function videoResultNotice(db: Database, decided: VideoSubmission):
     audience: { to: [row.submitterId] },
     topic: PUSH_TOPICS.reviewResults,
     title: approved ? `Your video of ${row.spotTitle} is up` : `Your video of ${row.spotTitle} wasn't added`,
-    body: approved ? approvalBody(byOwner, decided.reviewNote) : decided.rejectReason === null ? decidedBy(byOwner, false) : VIDEO_REJECT_REASONS[decided.rejectReason],
+    body: approved ? approvalBody(byOwner, decided.reviewNote ?? null) : decided.rejectReason === null ? decidedBy(byOwner, false) : VIDEO_REJECT_REASONS[decided.rejectReason],
     destination: { deepLink: spotLink(row.spotId) },
     idempotencyKey: `video-result-${decided.id}-${decided.status}-${decided.updatedAt}`,
   };

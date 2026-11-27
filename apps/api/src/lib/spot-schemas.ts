@@ -159,7 +159,7 @@ export const SpotDetailSchema = z
     addedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
     videos: z.array(SpotVideoSchema).openapi({ description: "Approved YouTube and Instagram videos of the spot, oldest first" }),
     votes: SpotVotesSchema,
-    lastCheckedAt: z.iso.datetime().nullable().openapi({ description: "When someone last confirmed it (still skateable, or was here); null if nobody has" }),
+    lastCheckedAt: z.iso.datetime().nullable().optional().openapi({ description: "When someone last confirmed it (still skateable, or was here); null if nobody has" }),
     checksLast30Days: z.int().min(0).openapi({ description: "How many confirmations (still skateable, or was here) it had in the last 30 days" }),
     createdAt: z.iso.datetime(),
   })

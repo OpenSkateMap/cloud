@@ -20,7 +20,7 @@ export const VideoSubmissionSchema = z
     ...videoClipFields,
     status: z.enum(VIDEO_STATUSES).openapi("VideoStatus"),
     rejectReason: VideoRejectReasonSchema.nullable(),
-    reviewNote: z.string().nullable().openapi({ description: "The approving curator's note to the submitter, if they wrote one" }),
+    reviewNote: z.string().nullable().optional().openapi({ description: "The approving curator's note to the submitter, if they wrote one" }),
     updatedAt: z.iso.datetime(),
   })
   .openapi("VideoSubmission");

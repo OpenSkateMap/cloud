@@ -126,10 +126,10 @@ export async function typicalReviewHours(db: Database): Promise<number | null> {
   const result = await db.execute<{ decisions: number; seconds: number | null }>(sql`
     select count(*)::int as decisions, percentile_cont(0.5) within group (order by extract(epoch from reviewed_at - created_at)) as seconds from (
       select ${submission.createdAt} as created_at, ${submission.reviewedAt} as reviewed_at from ${submission}
-      where ${submission.status} <> 'pending' and ${submission.reviewedAt} > ${since} and ${submission.reviewedBy} is distinct from ${submission.submittedBy}
+      where ${submission.status} <> 'pending' and ${submission.reviewedAt} > ${since} and ${decidedByOthers(submission.reviewedBy, submission.submittedBy)}
       union all
       select ${spotVideo.createdAt}, ${spotVideo.reviewedAt} from ${spotVideo}
-      where ${spotVideo.status} <> 'pending' and ${spotVideo.reviewedAt} > ${since} and ${spotVideo.reviewedBy} is distinct from ${spotVideo.submittedBy}
+      where ${spotVideo.status} <> 'pending' and ${spotVideo.reviewedAt} > ${since} and ${decidedByOthers(spotVideo.reviewedBy, spotVideo.submittedBy)}
     ) decided`);
   const [row] = result.rows;
   if (!row || row.decisions < minDecisions || row.seconds === null) return null;

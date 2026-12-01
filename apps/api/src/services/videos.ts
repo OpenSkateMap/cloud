@@ -10,6 +10,7 @@ import { parseVideoLink, thumbnailUrl, youtubeAvailability } from "../lib/video-
 import type { MyVideo, VideoDraft, VideoReviewCard, VideoSubmission } from "../lib/video-schemas.ts";
 import { hasBlocked } from "./people.ts";
 import { inTransaction } from "../lib/transaction";
+import { HISTORY_LIMIT } from "./submissions.ts";
 
 const unsupportedLink: AppError = { code: "validation_failed", message: "Use a link to a YouTube video or an Instagram post or reel" };
 const alreadyThere: AppError = { code: "conflict", message: "This video is already on the spot, or waiting for review" };
@@ -44,7 +45,6 @@ export async function loadVideoSubmissions(db: Database, where: SQL | undefined)
   return rows.map(toSubmission);
 }
 
-const HISTORY_LIMIT = 200;
 
 /** The videos `userId` sent, newest first; only ever their own. */
 export async function myVideos(db: Database, userId: string): Promise<MyVideo[]> {

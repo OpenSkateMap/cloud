@@ -10,7 +10,7 @@ import { requireClips } from "./clips.ts";
 import { requireUploads } from "./photos.ts";
 import { inTransaction } from "../lib/transaction";
 
-const HISTORY_LIMIT = 200;
+export const HISTORY_LIMIT = 200;
 
 /** SQL: a private submission. Read from its spot too, since deleting the collection clears `collection_id`. */
 export const isPrivateSubmission = sql<boolean>`(${submission.collectionId} is not null or exists (

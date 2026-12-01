@@ -131,7 +131,8 @@ export function levelFor(points: number): Level {
 }
 
 /** counted: something sent; rest: missed but covered by a banked rest week; missed: nothing, nothing banked; open: this week, nothing yet. */
-export type WeekState = "counted" | "rest" | "missed" | "open";
+export const WEEK_STATES = ["counted", "rest", "missed", "open"] as const;
+export type WeekState = (typeof WEEK_STATES)[number];
 
 export interface Streak {
   readonly streakWeeks: number;

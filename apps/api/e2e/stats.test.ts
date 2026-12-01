@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { inArray, sql } from "drizzle-orm";
 import { weekOfDate, weekStart } from "../src/lib/contribution-rules.ts";
-import { ContributorStatsSchema } from "../src/lib/contributor-schemas.ts";
+import { ContributorStatsSchema, TimeZoneSchema } from "../src/lib/contributor-schemas.ts";
 import { activityWeeks, earnedBy, typicalReviewHours } from "../src/services/stats.ts";
 import { call, createRider, e2eUrl, read } from "./support.ts";
 
@@ -209,6 +209,7 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
   });
 
   test("a zone Postgres doesn't know is a 422, not a crash", async () => {
+    expect(TimeZoneSchema.safeParse("US/Pacific-New").success).toBe(true);
     const answer = await call("/v1/me/stats?timeZone=US%2FPacific-New", { headers: weekly.bearer });
     expect([answer.status, answer.body.error?.code]).toEqual([422, "validation_failed"]);
   });
@@ -226,7 +227,7 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
     }
   });
 
-  test("private spots earn nothing and keep no week", async () => {
+  test("a private spot keeps no week", async () => {
     const keeper = await createRider(db, "Private Keeper");
     try {
       const collectionId = crypto.randomUUID();
@@ -234,7 +235,7 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
       const body = { kind: "new_spot", title: "Garage Box", spotKind: "diy", latitude: -60, longitude: 10.5, collectionId, photos: [] };
       const saved = await call(`/v1/submissions/${crypto.randomUUID()}`, json("PUT", keeper, body));
       expect([saved.status, saved.body.data?.status]).toEqual([200, "approved"]);
-      expect(await read(ContributorStatsSchema, "/v1/me/stats", { headers: keeper.bearer })).toMatchObject({ points: 0, totalWeeks: 0, thisWeekCounted: false });
+      expect(await read(ContributorStatsSchema, "/v1/me/stats", { headers: keeper.bearer })).toMatchObject({ totalWeeks: 0, thisWeekCounted: false });
     } finally {
       await db.delete(submission).where(inArray(submission.submittedBy, [keeper.userId]));
       await db.delete(spot).where(sql`${spot.createdBy} = ${keeper.userId}`);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { SpotCheckSchema, SpotDetailsSchema } from "../src/lib/spot-schemas.ts";
 import { SubmissionSchema } from "../src/lib/submission-schemas.ts";
 import { call, createRider, e2eUrl, read } from "./support.ts";
@@ -142,6 +142,40 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
       }
     } finally {
       await db.delete(user).where(eq(user.id, riders[2]!.userId));
+    }
+  });
+
+  test("checks racing a rider's own condition edit never add a second report beside it", async () => {
+    const editor = await createRider(db, "Condition Editor");
+    const pendingConditionEdits = (spotId: string) =>
+      db
+        .select({ id: submission.id, submittedBy: submission.submittedBy })
+        .from(submission)
+        .where(and(eq(submission.spotId, spotId), eq(submission.status, "pending"), sql`'condition' = any(${submission.changedFields})`));
+    const manualEdit = (spotId: string) =>
+      call(`/v1/spot-edits/${crypto.randomUUID()}`, {
+        method: "PUT",
+        headers: { ...editor.bearer, "content-type": "application/json" },
+        body: JSON.stringify({ spotId, changes: { condition: "knobbed" } }),
+      });
+    try {
+      const settled = await newSpot();
+      expect((await manualEdit(settled)).status).toBe(200);
+      const late = await Promise.all([rider, other].map((who) => checked(settled, who, { answer: "knobbed" })));
+      expect(late.map((report) => report.editId)).toEqual([null, null]);
+      expect(await pendingConditionEdits(settled)).toHaveLength(1);
+
+      for (let round = 0; round < 3; round += 1) {
+        const spotId = await newSpot();
+        const answers = await Promise.all([manualEdit(spotId), check(spotId, rider, { answer: "knobbed" }), check(spotId, other, { answer: "knobbed" })]);
+        expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200]);
+        const waiting = await pendingConditionEdits(spotId);
+        expect(waiting.filter((edit) => edit.submittedBy === editor.userId)).toHaveLength(1);
+        expect(waiting.filter((edit) => edit.submittedBy !== editor.userId).length).toBeLessThanOrEqual(1);
+      }
+    } finally {
+      await db.delete(submission).where(eq(submission.submittedBy, editor.userId));
+      await db.delete(user).where(eq(user.id, editor.userId));
     }
   });
 

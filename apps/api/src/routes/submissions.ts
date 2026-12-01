@@ -4,12 +4,14 @@ import { createRouter } from "../lib/openapi-app.ts";
 import { respondError } from "../lib/respond.ts";
 import { answers, authedRoute, jsonBody } from "../lib/routes.ts";
 import { NewSpotDraftSchema, SpotEditDraftSchema, SubmissionSchema } from "../lib/submission-schemas.ts";
+import { MyVideoSchema } from "../lib/video-schemas.ts";
 import { limitWrites } from "../middleware/rate-limit.ts";
 import { findCityAfter } from "../services/city-places.ts";
 import { notifyAfter, reviewQueueNotice } from "../services/notifications.ts";
 import { approvedByAdmin } from "../services/review.ts";
 import { saveSpotEdit } from "../services/spot-edits.ts";
 import { mySubmissions, saveSubmission } from "../services/submissions.ts";
+import { myVideos } from "../services/videos.ts";
 import { track } from "../lib/posthog.ts";
 
 const saveSubmissionRoute = authedRoute({
@@ -47,9 +49,17 @@ const getMySubmissionsRoute = authedRoute({
   path: "/v1/me/submissions",
   operationId: "getMySubmissions",
   tags: ["contribute"],
-  summary: "Your submissions and what curators decided",
-  description: "Newest first, at most 200. A decided submission whose spot an admin took down is left out.",
-  responses: answers(z.object({ submissions: z.array(SubmissionSchema) }), "GetMySubmissionsResponse", "Your submissions"),
+  summary: "Your submissions and videos, and what curators decided",
+  description:
+    "Newest first, at most 200 of each. A decided submission whose spot an admin took down is left out. `videos` are the YouTube and Instagram links you sent, with their status, reject reason and the approving curator's note; an older server leaves it out.",
+  responses: answers(
+    z.object({
+      submissions: z.array(SubmissionSchema),
+      videos: z.array(MyVideoSchema).optional().openapi({ description: "Your videos, newest first; never anyone else's" }),
+    }),
+    "GetMySubmissionsResponse",
+    "Your submissions and videos",
+  ),
 });
 
 export const submissions = createRouter()
@@ -76,6 +86,8 @@ export const submissions = createRouter()
     await notifyAfter(c, (db) => reviewQueueNotice(db, edit, c.var.user.id));
     return c.json(success(edit), 200);
   })
-  .openapi(getMySubmissionsRoute, async (c) =>
-    c.json(success({ submissions: await mySubmissions(c.var.database.db, c.var.user.id) }), 200),
-  );
+  .openapi(getMySubmissionsRoute, async (c) => {
+    const { db } = c.var.database;
+    const submissions = await mySubmissions(db, c.var.user.id);
+    return c.json(success({ submissions, videos: await myVideos(db, c.var.user.id) }), 200);
+  });

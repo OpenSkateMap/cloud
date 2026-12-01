@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { SubmissionSchema } from "../src/lib/submission-schemas.ts";
-import { VideoSubmissionSchema } from "../src/lib/video-schemas.ts";
+import { MyVideoSchema, VideoSubmissionSchema } from "../src/lib/video-schemas.ts";
 import { reviewResultNotice, videoResultNotice } from "../src/services/notifications.ts";
 import { call, createRider, e2eUrl, pushRecorder } from "./support.ts";
 
@@ -128,6 +128,7 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
 
     expect((await call(`/v1/me/blocks/${owner.userId}`, { method: "PUT", headers: rider.bearer })).status).toBe(200);
     expect(await ownerApproves(await suggest("Owner Bank II"), "Not for you")).toBe("The spot's owner approved it");
+    expect((await call(`/v1/me/blocks/${owner.userId}`, { method: "DELETE", headers: rider.bearer })).status).toBe(200);
   });
 
   test("without a note, or with a blank one, the push says who approved it", async () => {
@@ -216,6 +217,29 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
     expect(await fromHistory(id)).toMatchObject({ status: "pending", photoCount: 1, firstPhotos: false, isCover: false });
     expect(await approvedPhotoCount(id)).toBe(0);
+  });
+
+  test("a rider reads their own videos' decisions and notes in the history; nobody else does; an undo clears the note", async () => {
+    const pushes = pushRecorder();
+    const spotId = await bareSpot(0, owner.userId);
+    const videoId = crypto.randomUUID();
+    const externalId = crypto.randomUUID().slice(0, 11);
+    await db.insert(spotVideo).values({ id: videoId, spotId, provider: "youtube", externalId, url: `https://www.youtube.com/watch?v=${externalId}`, submittedBy: rider.userId });
+    const videosOf = async (as: Rider) => {
+      const history = await call("/v1/me/submissions", { headers: as.bearer });
+      return ((history.body.data as { videos?: unknown[] }).videos ?? []).map((row) => MyVideoSchema.parse(row));
+    };
+    expect((await videosOf(rider)).find((video) => video.id === videoId)).toMatchObject({ status: "pending", reviewNote: null, spot: { id: spotId, title: "Bare Bank" } });
+
+    const [row] = await db.select({ updatedAt: spotVideo.updatedAt }).from(spotVideo).where(eq(spotVideo.id, videoId));
+    const approved = await pushes.call(`/v1/review/videos/${videoId}/approve`, json("POST", owner, { seenUpdatedAt: row!.updatedAt.toISOString(), note: "Sick line" }));
+    expect(approved.status).toBe(200);
+    expect(pushes.sent.map((push) => [push.idempotencyKey, push.body])).toEqual([[`video-result-${videoId}-approved`, "“Sick line” · the spot's owner"]]);
+    expect((await videosOf(rider)).find((video) => video.id === videoId)).toMatchObject({ status: "approved", reviewNote: "Sick line" });
+    for (const someoneElse of [owner, curator]) expect((await videosOf(someoneElse)).map((video) => video.id)).not.toContain(videoId);
+
+    expect((await call(`/v1/review/videos/${videoId}/undo`, json("POST", owner, {}))).status).toBe(200);
+    expect((await videosOf(rider)).find((video) => video.id === videoId)).toMatchObject({ status: "pending", reviewNote: null });
   });
 
   test("a video's note is kept on it and used as the push body", async () => {

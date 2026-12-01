@@ -25,6 +25,10 @@ export const VideoSubmissionSchema = z
   })
   .openapi("VideoSubmission");
 
+export const MyVideoSchema = VideoSubmissionSchema.extend({
+  spot: z.object({ id: z.string(), title: z.string(), kind: SpotKindSchema }),
+}).openapi("MyVideo", { description: "A video you sent, as curators left it: its status, why it was turned down, or the note it was approved with" });
+
 export const VideoReviewCardSchema = VideoSubmissionSchema.extend({
   spot: z.object({ id: z.string(), title: z.string(), kind: SpotKindSchema, cityId: z.string().nullable() }),
   submitter: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -33,4 +37,5 @@ export const VideoReviewCardSchema = VideoSubmissionSchema.extend({
 
 export type VideoSubmission = z.infer<typeof VideoSubmissionSchema>;
 export type VideoReviewCard = z.infer<typeof VideoReviewCardSchema>;
+export type MyVideo = z.infer<typeof MyVideoSchema>;
 export type VideoRejectReason = z.infer<typeof VideoRejectReasonSchema>;

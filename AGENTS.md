@@ -226,6 +226,10 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   are stored at approval from the photo rows that approval itself inserted, read under the spot's row lock `applyEdit`
   takes, so a re-sent upload already on the spot earns nothing and two concurrent approvals can't both be first; an undo
   clears all three.
+- **Videos have their own history**: `GET /v1/me/submissions` also answers `videos` (`myVideos`, `MyVideo`: a
+  `VideoSubmission` with its spot's id, title and kind; newest first, at most 200), so riders read their videos' status,
+  reject reason and approval note. Only the caller's own (`submitted_by`), never another account's. It's a separate,
+  optional array because apps already decode `submissions` with a closed set of kinds.
 - **Photos first, then the submission.** A submission referencing a photo the same account hasn't uploaded is a 422
   with `details.missingPhotos`.
 - **Metadata never reaches storage.** `cleanJpeg()` (`src/lib/jpeg.ts`) keeps only what decodes the image (an allowlist:

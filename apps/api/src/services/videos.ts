@@ -1,13 +1,13 @@
 import type { Database } from "@openskatemap/db";
 import { spot, spotVideo, user } from "@openskatemap/db/schema";
-import { and, asc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { AppError } from "../lib/errors.ts";
 import { isUniqueViolation } from "../lib/transaction.ts";
 import { err, ok, type Result } from "../lib/result.ts";
 import type { SpotVideo } from "../lib/spot-schemas.ts";
 import type { Fetch } from "../auth/apple-tokens.ts";
 import { parseVideoLink, thumbnailUrl, youtubeAvailability } from "../lib/video-links.ts";
-import type { VideoDraft, VideoReviewCard, VideoSubmission } from "../lib/video-schemas.ts";
+import type { MyVideo, VideoDraft, VideoReviewCard, VideoSubmission } from "../lib/video-schemas.ts";
 import { hasBlocked } from "./people.ts";
 import { inTransaction } from "../lib/transaction";
 
@@ -41,6 +41,20 @@ const toSubmission = <Row extends SubmissionRow>({ createdAt, updatedAt, ...row 
 
 export async function loadVideoSubmissions(db: Database, where: SQL | undefined): Promise<VideoSubmission[]> {
   const rows = await db.select(submissionColumns).from(spotVideo).where(where).orderBy(asc(spotVideo.createdAt));
+  return rows.map(toSubmission);
+}
+
+const HISTORY_LIMIT = 200;
+
+/** The videos `userId` sent, newest first; only ever their own. */
+export async function myVideos(db: Database, userId: string): Promise<MyVideo[]> {
+  const rows = await db
+    .select({ ...submissionColumns, spot: { id: spot.id, title: spot.title, kind: spot.kind } })
+    .from(spotVideo)
+    .innerJoin(spot, eq(spot.id, spotVideo.spotId))
+    .where(eq(spotVideo.submittedBy, userId))
+    .orderBy(desc(spotVideo.createdAt))
+    .limit(HISTORY_LIMIT);
   return rows.map(toSubmission);
 }
 

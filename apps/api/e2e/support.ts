@@ -52,3 +52,34 @@ export async function createRider(db: Database, name = "E2E Rider") {
   });
   return { userId, name, bearer: { authorization: `Bearer ${token}` } };
 }
+
+const pushOrigin = "https://push.e2e.invalid";
+const pushBindings = { BUZZKIT_API_URL: pushOrigin, BUZZKIT_API_KEY: "bk_ws_e2e", BUZZKIT_IDENTITY_SECRET: "e2e-identity-secret" };
+
+export interface SentPush {
+  readonly idempotencyKey: string | null;
+  readonly to?: string[];
+  readonly title: string;
+  readonly body: string;
+  readonly [field: string]: unknown;
+}
+
+/** `call` with push configured; every message the request sends lands in `sent` instead of BuzzKit. */
+export function pushRecorder() {
+  const sent: SentPush[] = [];
+  const recordingCall = async (path: string, init: RequestInit = {}) => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, request?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.origin !== pushOrigin) return realFetch(input, request);
+      sent.push({ idempotencyKey: new Headers(request?.headers).get("idempotency-key"), ...JSON.parse(String(request?.body)) });
+      return Response.json({ ok: true, data: {} });
+    }) as typeof fetch;
+    try {
+      return await call(path, init, pushBindings);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  };
+  return { sent, call: recordingCall };
+}

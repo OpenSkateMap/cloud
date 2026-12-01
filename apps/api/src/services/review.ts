@@ -1,12 +1,13 @@
 import type { Database } from "@openskatemap/db";
-import { city, cityEditor, reviewEvent, spot, spotPhoto, submission, user } from "@openskatemap/db/schema";
+import { city, cityEditor, reviewEvent, spot, spotPhoto, spotVideo, submission, user } from "@openskatemap/db/schema";
 import { and, desc, eq, inArray, not, or, type SQL, sql } from "drizzle-orm";
 import type { CurrentUser } from "../env.ts";
 import type { AppError } from "../lib/errors.ts";
+import { logFailure } from "../lib/log.ts";
 import { type Attempt, err, ok, type Result, safeTry } from "../lib/result.ts";
 import type { ReviewQueue, SpotEdits, SpotSnapshot, Submission } from "../lib/submission-schemas.ts";
 import { fileFromStoredPlace } from "./city-places.ts";
-import { applyEdit, editRemovedPhotoCount, isEditableSpot, reviewableEdit, revertEdit, type SpotValues, withChanges } from "./spot-edits.ts";
+import { applyEdit, editRemovedPhotoCount, isEditableSpot, type Published, reviewableEdit, revertEdit, type SpotValues, withChanges } from "./spot-edits.ts";
 import { nearbySubmissions } from "./spots.ts";
 import { isPrivateSubmission, loadSubmissions, pickPhotos, submissionPhotoRows, uploadedPhoto } from "./submissions.ts";
 import { pendingVideos } from "./videos.ts";
@@ -49,6 +50,11 @@ export const changesToSpotsOf = (actorId: string) =>
   sql`(${submission.kind} = 'edit_spot' and ${submission.submittedBy} is distinct from ${actorId} and exists (
     select 1 from ${spot} where ${spot.id} = ${submission.spotId} and ${spot.createdBy} = ${actorId}
   ))`;
+
+/** SQL, beside `review_event`: `actor`'s decision on someone else's change (not a private spot's self-approval or an admin's own edit). */
+export const decisionOnOthers = (actor: SQL | string) => sql`(${reviewEvent.actorId} = ${actor} and ${reviewEvent.action} in ('approve', 'reject')
+  and not exists (select 1 from ${submission} where ${submission.id} = ${reviewEvent.submissionId} and ${submission.submittedBy} = ${actor})
+  and not exists (select 1 from ${spotVideo} where ${spotVideo.id} = ${reviewEvent.videoId} and ${spotVideo.submittedBy} = ${actor}))`;
 
 const outsideScope: AppError = { code: "forbidden", message: "You don't review this submission" };
 const notReviewed: AppError = { code: "forbidden", message: "A private spot isn't reviewed" };
@@ -198,7 +204,7 @@ export async function approveSubmission(
   db: Database,
   actor: CurrentUser,
   submissionId: string,
-  { edits, seenUpdatedAt, wholePhotoList }: { edits: SpotEdits; seenUpdatedAt: string; wholePhotoList?: true | undefined },
+  { edits, seenUpdatedAt, wholePhotoList, note }: { edits: SpotEdits; seenUpdatedAt: string; wholePhotoList?: true | undefined; note?: string | undefined },
 ): Promise<Result<Submission, AppError>> {
   const scope = await reviewScope(db, actor);
   const decided = await inTransaction(db, (tx) => safeTry(async function* (): Attempt<void, AppError> {
@@ -216,13 +222,14 @@ export async function approveSubmission(
       return covers(scope, moved.rows[0]?.city_id ?? null) ? ok(undefined) : err({ code: "forbidden", message: "The new pin is outside the cities you review" });
     };
 
+    const decision = { status: "approved" as const, reviewedBy: actor.id, reviewedAt: new Date(), rejectReason: null, reviewNote: note ?? null };
     if (row.kind === "edit_spot") {
       yield* reviewableEdit(row, wholePhotoList === true);
-      const { spotId, ...replaced } = yield* await applyEdit(tx, submissionId, row, edits, checkPlace);
-      if (spotId !== null) await fileFromStoredPlace(tx, spotId);
+      const { spotId, published, ...replaced } = yield* await applyEdit(tx, submissionId, row, edits, checkPlace);
+      await fileFromStoredPlace(tx, spotId);
       await tx
         .update(submission)
-        .set({ status: "approved", reviewedBy: actor.id, reviewedAt: new Date(), rejectReason: null })
+        .set({ ...decision, ...credit(published) })
         .where(eq(submission.id, submissionId));
       await tx
         .insert(reviewEvent)
@@ -258,12 +265,17 @@ export async function approveSubmission(
     if (spotId === null) return err({ code: "internal_error", message: "The spot was not created" });
     const publishedSpotId = spotId;
     await fileFromStoredPlace(tx, publishedSpotId);
-    if (published.length > 0) {
-      await tx.insert(spotPhoto).values(published.map((photo, position) => ({ ...uploadedPhoto(photo), id: sql`uuidv7()::text`, spotId: publishedSpotId, position })));
-    }
+    const placed =
+      published.length === 0
+        ? []
+        : await tx
+            .insert(spotPhoto)
+            .values(published.map((photo, position) => ({ ...uploadedPhoto(photo), id: sql`uuidv7()::text`, spotId: publishedSpotId, position })))
+            .returning({ id: spotPhoto.id });
+    const photoIds = placed.map((photo) => photo.id);
     await tx
       .update(submission)
-      .set({ status: "approved", spotId: publishedSpotId, reviewedBy: actor.id, reviewedAt: new Date(), rejectReason: null })
+      .set({ ...decision, spotId: publishedSpotId, ...credit({ photoIds, firstPhotos: photoIds.length > 0 }) })
       .where(eq(submission.id, submissionId));
     await tx
       .insert(reviewEvent)
@@ -271,6 +283,18 @@ export async function approveSubmission(
     return ok(undefined);
   }));
   return decided.isErr() ? err(decided.error) : reload(db, submissionId);
+}
+
+/** What an approval credits its sender with: only the photos it put on the spot itself, never an upload already there. */
+const credit = ({ photoIds, firstPhotos }: Published) => ({ publishedPhotoIds: photoIds, approvedPhotoCount: photoIds.length, firstPhotos });
+
+/** An admin's own spot or edit applies at once, approved as its author; undefined while it waits, or if that approval failed. */
+export async function approvedByAdmin(db: Database, actor: CurrentUser, saved: Submission): Promise<Submission | undefined> {
+  if (actor.role !== "admin" || saved.status !== "pending") return undefined;
+  const approved = await approveSubmission(db, actor, saved.id, { edits: {}, seenUpdatedAt: saved.updatedAt, wholePhotoList: true });
+  if (approved.isOk()) return approved.value;
+  logFailure("An admin's submission stayed pending", approved.error);
+  return undefined;
 }
 
 export async function rejectSubmission(
@@ -316,7 +340,16 @@ export async function undoDecision(db: Database, actor: CurrentUser, submissionI
     }
     await tx
       .update(submission)
-      .set({ status: "pending", reviewedBy: null, reviewedAt: null, rejectReason: null })
+      .set({
+        status: "pending",
+        reviewedBy: null,
+        reviewedAt: null,
+        rejectReason: null,
+        reviewNote: null,
+        firstPhotos: false,
+        approvedPhotoCount: 0,
+        publishedPhotoIds: null,
+      })
       .where(eq(submission.id, submissionId));
     await tx.insert(reviewEvent).values({ submissionId, actorId: actor.id, action: "undo", details: { from: row.status } });
     return ok(undefined);

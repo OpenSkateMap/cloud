@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { openDatabase, schema } from "@openskatemap/db";
 import { and, eq } from "drizzle-orm";
+import { lockFor } from "../src/lib/advisory-lock.ts";
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { revoke: { type: "boolean", default: false } } });
 const [userId, slug] = positionals;
@@ -13,12 +14,19 @@ if (!url || !userId || !slug || positionals.length !== 2) {
 const database = await openDatabase(url);
 try {
   const message = await database.db.transaction(async (tx) => {
+    // The lapse and application approvals take it too, so a grant never lands between their read and their write.
+    await lockFor(tx, "curator", userId);
     const [city] = await tx.select({ id: schema.city.id, name: schema.city.name }).from(schema.city).where(eq(schema.city.slug, slug));
     const [account] = await tx.select({ id: schema.user.id, role: schema.user.role }).from(schema.user).where(eq(schema.user.id, userId));
     if (!city) return { ok: false, text: `No city with slug ${slug}` };
     if (!account) return { ok: false, text: `No account ${userId}` };
     if (!values.revoke) {
-      await tx.insert(schema.cityEditor).values({ cityId: city.id, userId }).onConflictDoNothing();
+      // A script grant replaces one by application, so the lapse never takes it back.
+      const granted = { grantedVia: "script" as const, grantedAt: new Date(), grantedBy: null };
+      await tx
+        .insert(schema.cityEditor)
+        .values({ cityId: city.id, userId, ...granted })
+        .onConflictDoUpdate({ target: [schema.cityEditor.cityId, schema.cityEditor.userId], set: granted });
       if (account.role === "user") await tx.update(schema.user).set({ role: "editor", updatedAt: new Date() }).where(eq(schema.user.id, userId));
       return { ok: true, text: `${userId} now reviews ${city.name}` };
     }

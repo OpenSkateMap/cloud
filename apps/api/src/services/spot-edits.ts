@@ -4,6 +4,7 @@ import { clipUpload, reviewEvent, SPOT_CONDITIONS, SPOT_EDIT_FIELDS, SPOT_KINDS,
 import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgInsertValue } from "drizzle-orm/pg-core";
 import type { AppError } from "../lib/errors.ts";
+import { lockFor } from "../lib/advisory-lock.ts";
 import { type Attempt, err, ok, type Result, safeTry } from "../lib/result.ts";
 import { draftClipIds, type SpotEditDraft, type SpotEdits, type Submission } from "../lib/submission-schemas.ts";
 import { requireClips } from "./clips.ts";
@@ -168,6 +169,8 @@ export async function saveSpotEdit(db: Database, submitterId: string, id: string
   }
   const fields = { ...stored, note: draft.note, spotId: draft.spotId, changedFields, basePhotoIds, collectionId: null };
   const written = await inTransaction(db, (tx) => safeTry(async function* (): Attempt<void, AppError> {
+    // Spot checks look for a waiting condition edit under this lock before sending their own.
+    if (changedFields.includes("condition")) await lockFor(tx, "spot-condition", draft.spotId);
     await tx.insert(submission).values({ id, kind: "edit_spot", submittedBy: submitterId, ...fields }).onConflictDoNothing();
     const [row] = await tx
       .select({ submittedBy: submission.submittedBy, status: submission.status, kind: submission.kind })
@@ -241,10 +244,12 @@ export async function applyEdit(
   row: EditRow,
   edits: SpotEdits,
   checkPlace: (location: Location) => Promise<Result<void, AppError>>,
-): Promise<Result<z.infer<typeof ApprovedEditSchema> & { spotId: string }, AppError>> {
+): Promise<Result<z.infer<typeof ApprovedEditSchema> & { spotId: string; published: Published }, AppError>> {
   if (row.spotId === null) return err({ code: "conflict", message: "The spot this edit was for is gone" });
   const current = await editableSpot(tx, row.spotId, { forUpdate: true });
   if (!current) return err({ code: "conflict", message: "The spot this edit was for is gone" });
+  // Read under the spot's row lock, so of two approvals adding photos to a bare spot only one finds it bare.
+  const hadPhotos = (await tx.$count(spotPhoto, eq(spotPhoto.spotId, row.spotId))) > 0;
 
   const suggested = withChanges(row, edits);
   const previous: ValuesRecord = {};
@@ -282,7 +287,16 @@ export async function applyEdit(
       photos = await replacePhotos(tx, row.spotId, row.basePhotoIds, picked);
     }
   }
-  return ok({ spotId: row.spotId, previous, applied, addedPhotoIds, ...(photos === undefined ? {} : { photos }) });
+  const before = new Set(photos?.before.map((photo) => photo.id));
+  const photoIds = photos === undefined ? addedPhotoIds : photos.after.filter((id) => !before.has(id));
+  const published = { photoIds, firstPhotos: !hadPhotos && photoIds.length > 0 };
+  return ok({ spotId: row.spotId, previous, applied, addedPhotoIds, ...(photos === undefined ? {} : { photos }), published });
+}
+
+/** The spot photos an approval itself put on the spot, and whether they're its first. */
+export interface Published {
+  readonly photoIds: string[];
+  readonly firstPhotos: boolean;
 }
 
 async function appendPhotos(tx: Database, spotId: string, added: EntryPhoto[]): Promise<string[]> {

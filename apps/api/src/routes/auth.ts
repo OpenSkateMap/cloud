@@ -16,6 +16,7 @@ import { withAuth } from "../middleware/with-auth.ts";
 import { withDatabase } from "../middleware/with-database.ts";
 import { applyAppleAccountEvent, cancelAppleAccountDeletion } from "../services/apple-account-events.ts";
 import { rememberAppleToken } from "../services/apple-tokens.ts";
+import { curatorStanding } from "../services/curators.ts";
 
 const SignInWithAppleSchema = z
   .object({
@@ -117,7 +118,8 @@ export const auth = createRouter()
       const kept = await rememberAppleToken(c.var.database.db, apple, { userId: row.id, idToken, authorizationCode });
       if (kept.isErr()) console.warn("Apple refresh token not kept", { reason: kept.error });
     }
-    return c.json(success({ token: result.token, user: await toMe({ ...row, role }, c.env) }), 200);
+    const me = { ...row, role };
+    return c.json(success({ token: result.token, user: await toMe(me, c.env, await curatorStanding(c.var.database.db, me)) }), 200);
   })
   .openapi(appleNotificationRoute, async (c) => {
     const settings = parseAuthSettings(c.env);

@@ -1,18 +1,17 @@
 import { z } from "@hono/zod-openapi";
-import type { Database } from "@openskatemap/db";
-import type { CurrentUser } from "../env.ts";
 import { success } from "../lib/envelope.ts";
 import { createRouter } from "../lib/openapi-app.ts";
 import { respondError } from "../lib/respond.ts";
 import { answers, authedRoute, jsonBody } from "../lib/routes.ts";
-import { NewSpotDraftSchema, SpotEditDraftSchema, type Submission, SubmissionSchema } from "../lib/submission-schemas.ts";
+import { NewSpotDraftSchema, SpotEditDraftSchema, SubmissionSchema } from "../lib/submission-schemas.ts";
+import { MyVideoSchema } from "../lib/video-schemas.ts";
 import { limitWrites } from "../middleware/rate-limit.ts";
 import { findCityAfter } from "../services/city-places.ts";
 import { notifyAfter, reviewQueueNotice } from "../services/notifications.ts";
-import { approveSubmission } from "../services/review.ts";
+import { approvedByAdmin } from "../services/review.ts";
 import { saveSpotEdit } from "../services/spot-edits.ts";
 import { mySubmissions, saveSubmission } from "../services/submissions.ts";
-import { logFailure } from "../lib/log.ts";
+import { myVideos } from "../services/videos.ts";
 import { track } from "../lib/posthog.ts";
 
 const saveSubmissionRoute = authedRoute({
@@ -50,18 +49,18 @@ const getMySubmissionsRoute = authedRoute({
   path: "/v1/me/submissions",
   operationId: "getMySubmissions",
   tags: ["contribute"],
-  summary: "Your submissions and what curators decided",
-  description: "Newest first, at most 200. A decided submission whose spot an admin took down is left out.",
-  responses: answers(z.object({ submissions: z.array(SubmissionSchema) }), "GetMySubmissionsResponse", "Your submissions"),
+  summary: "Your submissions and videos, and what curators decided",
+  description:
+    "Newest first, at most 200 of each. A submission whose spot an admin took down stays, with `removal` saying why. `videos` are the YouTube and Instagram links you sent, with their status, reject reason and the approving curator's note; an older server leaves it out.",
+  responses: answers(
+    z.object({
+      submissions: z.array(SubmissionSchema),
+      videos: z.array(MyVideoSchema).optional().openapi({ description: "Your videos, newest first; never anyone else's" }),
+    }),
+    "GetMySubmissionsResponse",
+    "Your submissions and videos",
+  ),
 });
-
-async function approvedByAdmin(db: Database, user: CurrentUser, saved: Submission): Promise<Submission | undefined> {
-  if (user.role !== "admin" || saved.status !== "pending") return undefined;
-  const approved = await approveSubmission(db, user, saved.id, { edits: {}, seenUpdatedAt: saved.updatedAt, wholePhotoList: true });
-  if (approved.isOk()) return approved.value;
-  logFailure("An admin's submission stayed pending", approved.error);
-  return undefined;
-}
 
 export const submissions = createRouter()
   .openapi(saveSubmissionRoute, async (c) => {
@@ -87,6 +86,8 @@ export const submissions = createRouter()
     await notifyAfter(c, (db) => reviewQueueNotice(db, edit, c.var.user.id));
     return c.json(success(edit), 200);
   })
-  .openapi(getMySubmissionsRoute, async (c) =>
-    c.json(success({ submissions: await mySubmissions(c.var.database.db, c.var.user.id) }), 200),
-  );
+  .openapi(getMySubmissionsRoute, async (c) => {
+    const { db } = c.var.database;
+    const submissions = await mySubmissions(db, c.var.user.id);
+    return c.json(success({ submissions, videos: await myVideos(db, c.var.user.id) }), 200);
+  });

@@ -165,6 +165,34 @@
               "null"
             ],
             "description": "Pass to BuzzKit's identify as `identityHash` (the id is `id`); null while push isn't set up"
+          },
+          "curatorInvite": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "cityId": {
+                "type": "string"
+              },
+              "cityName": {
+                "type": "string"
+              },
+              "spotsOnMap": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Your approved new spots in the city that are on the map"
+              }
+            },
+            "required": [
+              "cityId",
+              "cityName",
+              "spotsOnMap"
+            ],
+            "description": "Set while you may apply to curate a city (`POST /v1/me/curator-applications`)"
+          },
+          "curatorProgress": {
+            "$ref": "#/components/schemas/CuratorProgress"
           }
         },
         "required": [
@@ -183,6 +211,37 @@
           "editor",
           "admin"
         ]
+      },
+      "CuratorProgress": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "cityId": {
+            "type": "string"
+          },
+          "cityName": {
+            "type": "string"
+          },
+          "spotsOnMap": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Your approved new spots in the city that are on the map"
+          },
+          "needed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many spots on the map make you eligible to apply"
+          }
+        },
+        "required": [
+          "cityId",
+          "cityName",
+          "spotsOnMap",
+          "needed"
+        ],
+        "description": "On the way to curating a city: at least 5 spots there, short of `needed`, and not its curator yet"
       },
       "SignInWithAppleRequest": {
         "type": "object",
@@ -312,6 +371,210 @@
           "data"
         ]
       },
+      "GetMyStatsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ContributorStats"
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "ContributorStats": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Earned only by what curators put on the map (and checks made at spots); taken back if a spot comes down for breaking a rule"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "levelPoints": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Where the current level starts"
+          },
+          "nextLevelPoints": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Where the next level starts; there's always one"
+          },
+          "streakWeeks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Weeks in a row with something sent, ending this week if it counts yet, else last week. Weeks a rest week covered keep the run but aren't counted"
+          },
+          "bestStreakWeeks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalWeeks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Every week that ever counted"
+          },
+          "thisWeekCounted": {
+            "type": "boolean",
+            "description": "Something sent this week (Monday to Sunday in `timeZone`)"
+          },
+          "restWeeks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Rest weeks banked now: one for every 4 weeks in a row, at most 2; a missed week spends one by itself"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsWeek"
+            },
+            "description": "The last 8 weeks, oldest first, this week last, by the same rules as `streakWeeks` and `restWeeks`"
+          },
+          "typicalReviewHours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Median hours from sending to a curator's decision over the last 90 days, everyone's; null with too few decisions"
+          }
+        },
+        "required": [
+          "points",
+          "level",
+          "levelPoints",
+          "nextLevelPoints",
+          "streakWeeks",
+          "bestStreakWeeks",
+          "totalWeeks",
+          "thisWeekCounted",
+          "restWeeks",
+          "typicalReviewHours"
+        ]
+      },
+      "StatsWeek": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "The week's Monday in `timeZone`",
+            "example": "2026-11-23"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StatsWeekState"
+          }
+        },
+        "required": [
+          "start",
+          "state"
+        ]
+      },
+      "StatsWeekState": {
+        "type": "string",
+        "enum": [
+          "counted",
+          "rest",
+          "missed",
+          "open"
+        ],
+        "description": "counted: something sent, checked at a spot or decided; rest: missed, but a banked rest week kept the run; missed: neither; open: this week, nothing yet (it turns counted once something is sent)"
+      },
+      "ApplyToCurateResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/CuratorApplication"
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "CuratorApplication": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cityId": {
+            "type": "string"
+          },
+          "cityName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CuratorApplicationStatus"
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "cityId",
+          "cityName",
+          "status",
+          "note",
+          "createdAt",
+          "decidedAt"
+        ]
+      },
+      "CuratorApplicationStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "declined"
+        ]
+      },
+      "CuratorApplicationDraft": {
+        "type": "object",
+        "properties": {
+          "cityId": {
+            "type": "string",
+            "pattern": "^[\\w-]{1,64}$"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "default": "",
+            "description": "For the admins: why you'd like to, what you know about the city's spots"
+          }
+        },
+        "required": [
+          "cityId"
+        ]
+      },
       "DeleteMeResponse": {
         "type": "object",
         "properties": {
@@ -434,6 +697,11 @@
           },
           "cover": {
             "$ref": "#/components/schemas/SpotCover"
+          },
+          "photoCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many photos the spot has; changes only with them, which moves the version"
           },
           "obstacles": {
             "type": "array",
@@ -713,6 +981,19 @@
           },
           "votes": {
             "$ref": "#/components/schemas/SpotVotes"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When someone last confirmed it (still skateable, or was here); null if nobody has"
+          },
+          "checksLast30Days": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many confirmations (still skateable, or was here) it had in the last 30 days"
           },
           "createdAt": {
             "type": "string",
@@ -1451,6 +1732,32 @@
             ],
             "description": "Set when an admin took its spot down: the history keeps the row and says why"
           },
+          "reviewNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approving curator's note to the submitter, if they wrote one"
+          },
+          "photoCount": {
+            "type": "integer",
+            "description": "How many photos it adds: once approved, those of its photos on the spot now; before that, its new uploads"
+          },
+          "photoKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys of those photos, so the submitter can see their own pending photos on the spot; once approved, in the spot's order"
+          },
+          "firstPhotos": {
+            "type": "boolean",
+            "description": "Approved, and the spot had no photo before its photos went on it"
+          },
+          "isCover": {
+            "type": "boolean",
+            "description": "Approved, and one of its photos is the spot's cover now"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -1867,6 +2174,13 @@
                 "items": {
                   "$ref": "#/components/schemas/Submission"
                 }
+              },
+              "videos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MyVideo"
+                },
+                "description": "Your videos, newest first; never anyone else's"
               }
             },
             "required": [
@@ -1879,22 +2193,60 @@
           "data"
         ]
       },
-      "SaveVideoResponse": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
-          "data": {
+      "MyVideo": {
+        "allOf": [
+          {
             "$ref": "#/components/schemas/VideoSubmission"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "spot": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "$ref": "#/components/schemas/SpotKind"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "kind"
+                ]
+              }
+            },
+            "required": [
+              "spot"
+            ]
           }
-        },
-        "required": [
-          "ok",
-          "data"
+        ],
+        "description": "A video you sent, as curators left it: its status, why it was turned down, or the note it was approved with"
+      },
+      "VideoStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
+      },
+      "VideoRejectReason": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "duplicate",
+          "wrong_spot",
+          "not_skating",
+          "inappropriate",
+          null
         ]
       },
       "VideoSubmission": {
@@ -1944,6 +2296,13 @@
           "rejectReason": {
             "$ref": "#/components/schemas/VideoRejectReason"
           },
+          "reviewNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approving curator's note to the submitter, if they wrote one"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -1964,25 +2323,22 @@
           "updatedAt"
         ]
       },
-      "VideoStatus": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "approved",
-          "rejected"
-        ]
-      },
-      "VideoRejectReason": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "enum": [
-          "duplicate",
-          "wrong_spot",
-          "not_skating",
-          "inappropriate",
-          null
+      "SaveVideoResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/VideoSubmission"
+          }
+        },
+        "required": [
+          "ok",
+          "data"
         ]
       },
       "VideoDraft": {
@@ -2097,6 +2453,117 @@
           "down",
           "score"
         ]
+      },
+      "SaveSpotCheckResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/SpotCheck"
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "SpotCheck": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "spotId": {
+            "type": "string"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/SpotCheckAnswer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "atSpot": {
+            "type": "boolean",
+            "description": "Made at the spot: within 150 m of it, with a location accurate to 100 m. Only these count for the streak"
+          },
+          "counted": {
+            "type": "boolean",
+            "description": "It earned points: a confirmation made at the spot, the first paid one for this spot this week (UTC), within the day's five"
+          },
+          "editId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For knobbed or gone: the edit it sent to curators (a submission in your history). Null when it only confirms, the spot already says so, or another report is waiting"
+          },
+          "editStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              null
+            ],
+            "description": "That edit's status: approved when it applied at once (an admin's), pending while curators decide; null without one"
+          }
+        },
+        "required": [
+          "id",
+          "spotId",
+          "answer",
+          "createdAt",
+          "atSpot",
+          "counted",
+          "editId"
+        ]
+      },
+      "SpotCheckAnswer": {
+        "type": "string",
+        "enum": [
+          "skateable",
+          "visited",
+          "knobbed",
+          "gone"
+        ],
+        "description": "skateable (still skateable) and visited (I was here) confirm the spot at once; knobbed and gone go to curators as a condition edit"
+      },
+      "SpotCheckDraft": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/SpotCheckAnswer"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracy": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "The location's accuracy in metres, as the phone reports it; only with a location"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "description": "The location only decides whether the check was made at the spot and isn't stored. Without one the check is kept but never paid or counted for the streak"
       },
       "UploadPhotoResponse": {
         "type": "object",
@@ -2541,6 +3008,141 @@
           },
           "data": {
             "$ref": "#/components/schemas/VideoSubmission"
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "GetCuratorApplicationsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "applications": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CuratorApplicationCard"
+                }
+              }
+            },
+            "required": [
+              "applications"
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "CuratorApplicationCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "applicant": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "username": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "username"
+            ]
+          },
+          "city": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "spotsOnMap": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rejectsLast90Days": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Their spots, edits and videos curators or admins rejected in the last 90 days (not spot owners)"
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "applicant",
+          "city",
+          "spotsOnMap",
+          "rejectsLast90Days",
+          "note",
+          "createdAt"
+        ]
+      },
+      "ApproveCuratorApplicationResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/CuratorApplication"
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "DeclineCuratorApplicationResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/CuratorApplication"
           }
         },
         "required": [
@@ -4618,6 +5220,246 @@
         }
       }
     },
+    "/v1/me/stats": {
+      "get": {
+        "operationId": "getMyStats",
+        "tags": [
+          "contribute"
+        ],
+        "summary": "Your points, level and weekly streak",
+        "description": "Computed on every call from what you sent and what curators decided (`typicalReviewHours`, everyone's, is up to an hour old). Points come only with approval (a new spot 25; a photo 5, three per spot, and 10 once for a spot's first photos; a video link 10, two per spot; a fact edit 5, once per spot a week; a check made at the spot 2, once per spot a week and five a day). A week counts when you sent anything (rejections keep it unless as spam), checked a spot there, or decided someone's change.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z][\\w+-]*(\\/[\\w+-]+)*$",
+              "default": "UTC",
+              "description": "An IANA time zone, e.g. Europe/Lisbon; weeks run Monday to Sunday in it",
+              "example": "Europe/Lisbon"
+            },
+            "required": false,
+            "description": "An IANA time zone, e.g. Europe/Lisbon; weeks run Monday to Sunday in it",
+            "name": "timeZone",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Your numbers now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyStatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/curator-applications": {
+      "post": {
+        "operationId": "applyToCurate",
+        "tags": [
+          "account"
+        ],
+        "summary": "Apply to curate a city",
+        "description": "Open while `Me.curatorInvite` names the city: 10 of your new spots on the map there, nothing of yours rejected in 30 days, not its curator yet, no application waiting and none declined in 90 days. Otherwise, or once one is waiting, 409. Admins decide.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuratorApplicationDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Your application, waiting for an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyToCurateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sync/spots": {
       "get": {
         "operationId": "syncSpots",
@@ -5996,8 +6838,8 @@
         "tags": [
           "contribute"
         ],
-        "summary": "Your submissions and what curators decided",
-        "description": "Newest first, at most 200. A decided submission whose spot an admin took down is left out.",
+        "summary": "Your submissions and videos, and what curators decided",
+        "description": "Newest first, at most 200 of each. A submission whose spot an admin took down stays, with `removal` saying why. `videos` are the YouTube and Instagram links you sent, with their status, reject reason and the approving curator's note; an older server leaves it out.",
         "security": [
           {
             "bearerAuth": []
@@ -6005,7 +6847,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Your submissions",
+            "description": "Your submissions and videos",
             "content": {
               "application/json": {
                 "schema": {
@@ -6382,6 +7224,134 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetSpotScoresResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/spots/{spotId}/checks": {
+      "post": {
+        "operationId": "saveSpotCheck",
+        "tags": [
+          "contribute"
+        ],
+        "summary": "Answer “Still skateable?” or “I was here” at a spot",
+        "description": "One check per rider, spot and UTC day: sending again that day replaces it, so a retry changes nothing. skateable and visited confirm the spot at once (`lastCheckedAt` on its details) and never change it. knobbed and gone never change the spot either: the first such report while none is waiting becomes a suggested edit of its condition (knobbed, or demolished for gone), yours, reviewed like any edit; an admin's applies at once, as their edits do. Published public spots only; otherwise 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\w-]{1,64}$"
+            },
+            "required": true,
+            "name": "spotId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpotCheckDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The day's check as stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSpotCheckResponse"
                 }
               }
             }
@@ -6899,6 +7869,11 @@
                       true
                     ],
                     "description": "Sent by apps that show an edit's photos as the spot's whole list (kept, removed, reordered, added). An edit that changes the photos that way can't be approved without it"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "description": "A short word to the submitter (at most 140 characters), shown in their history and the approval push"
                   }
                 },
                 "required": [
@@ -7295,6 +8270,11 @@
                     "type": "string",
                     "format": "date-time",
                     "description": "The `updatedAt` of the video as the reviewer saw it; a resend since then answers 409"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "description": "A short word to the submitter (at most 140 characters), shown in their history and the approval push"
                   }
                 },
                 "required": [
@@ -7570,6 +8550,349 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VideoDecisionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/curator-applications": {
+      "get": {
+        "operationId": "getCuratorApplications",
+        "tags": [
+          "review"
+        ],
+        "summary": "Applications to curate a city, waiting for an admin",
+        "description": "Admins only. Oldest first, at most 200, with what the applicant has on the map there and their rejections in the last 90 days.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending applications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCuratorApplicationsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/curator-applications/{applicationId}/approve": {
+      "post": {
+        "operationId": "approveCuratorApplication",
+        "tags": [
+          "review"
+        ],
+        "summary": "Make the applicant the city's curator",
+        "description": "Admins only. Grants the city (lapsing after 90 days without a decision), makes a plain account an editor and tells them. Approving again returns it; a declined one is 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\w-]{1,64}$"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The application, approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproveCuratorApplicationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/review/curator-applications/{applicationId}/decline": {
+      "post": {
+        "operationId": "declineCuratorApplication",
+        "tags": [
+          "review"
+        ],
+        "summary": "Turn an application down",
+        "description": "Admins only, unannounced. The applicant may apply for the city again after 90 days. Declining again returns it; an approved one is 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\w-]{1,64}$"
+            },
+            "required": true,
+            "name": "applicationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The application, declined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclineCuratorApplicationResponse"
                 }
               }
             }

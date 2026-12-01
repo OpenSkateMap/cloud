@@ -9,6 +9,7 @@ import { createRouter } from "./lib/openapi-app.ts";
 import { respondError } from "./lib/respond.ts";
 import { rateLimitByIp } from "./middleware/rate-limit.ts";
 import { auth } from "./routes/auth.ts";
+import { checks } from "./routes/checks.ts";
 import { cities } from "./routes/cities.ts";
 import { clips } from "./routes/clips.ts";
 import { collections } from "./routes/collections.ts";
@@ -64,6 +65,7 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   app.route("/", submissions);
   app.route("/", videos);
   app.route("/", votes);
+  app.route("/", checks);
   app.route("/", photos);
   app.route("/", clips);
   app.route("/", review);

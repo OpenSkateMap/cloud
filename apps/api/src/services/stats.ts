@@ -1,19 +1,33 @@
 import type { Database } from "@openskatemap/db";
 import { reviewEvent, SPOT_EDIT_FIELDS, spot, spotCheck, spotVideo, submission } from "@openskatemap/db/schema";
-import { and, arrayOverlaps, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { type AnyColumn, and, arrayOverlaps, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { cappedPerSpot, countedFactEdits, type Earned, levelFor, pointsFor, RULES, streakOf, weekOfDate } from "../lib/contribution-rules.ts";
 import type { ContributorStats } from "../lib/contributor-schemas.ts";
+import type { AppError } from "../lib/errors.ts";
+import { errorSummary } from "../lib/log.ts";
+import { err, ok, type Result } from "../lib/result.ts";
 import { decisionOnOthers } from "./review.ts";
 import { isPrivateSubmission } from "./submissions.ts";
 import { paidCheckIds, stillPays } from "./spot-checks.ts";
 
 const factFields = SPOT_EDIT_FIELDS.filter((field) => field !== "photos");
 
-export async function contributorStats(db: Database, userId: string, timeZone: string): Promise<ContributorStats> {
+/** `typicalReviewHours` is everyone's, so the caller may share one answer between requests. */
+export async function contributorStats(
+  db: Database,
+  userId: string,
+  timeZone: string,
+  typicalReviewHours: () => Promise<number | null>,
+): Promise<Result<ContributorStats, AppError>> {
+  const weeks = await activityWeeks(db, userId, timeZone);
+  if (weeks.isErr()) return err(weeks.error);
   const points = pointsFor(await earnedBy(db, userId));
-  const { counted, thisWeek } = await activityWeeks(db, userId, timeZone);
-  return { points, ...levelFor(points), ...streakOf(counted, thisWeek), typicalReviewHours: await typicalReviewHours(db) };
+  const { counted, thisWeek } = weeks.value;
+  return ok({ points, ...levelFor(points), ...streakOf(counted, thisWeek), typicalReviewHours: await typicalReviewHours() });
 }
+
+/** SQL: decided by someone other than its sender; nobody earns from approving their own. */
+const decidedByOthers = (reviewedBy: AnyColumn, submittedBy: AnyColumn) => sql`${reviewedBy} is distinct from ${submittedBy}`;
 
 export async function earnedBy(db: Database, userId: string): Promise<Earned> {
   const approved = await db
@@ -26,7 +40,7 @@ export async function earnedBy(db: Database, userId: string): Promise<Earned> {
     })
     .from(submission)
     .innerJoin(spot, eq(spot.id, submission.spotId))
-    .where(and(eq(submission.submittedBy, userId), eq(submission.status, "approved"), stillPays));
+    .where(and(eq(submission.submittedBy, userId), eq(submission.status, "approved"), decidedByOthers(submission.reviewedBy, submission.submittedBy), stillPays));
 
   // The bonus is the spot's, once: whoever's approved photos were its first, earliest decision first.
   const firsts = db
@@ -37,6 +51,7 @@ export async function earnedBy(db: Database, userId: string): Promise<Earned> {
       and(
         eq(submission.status, "approved"),
         submission.firstPhotos,
+        decidedByOthers(submission.reviewedBy, submission.submittedBy),
         stillPays,
         inArray(
           submission.spotId,
@@ -52,7 +67,7 @@ export async function earnedBy(db: Database, userId: string): Promise<Earned> {
     .select({ spotId: spotVideo.spotId, count: count() })
     .from(spotVideo)
     .innerJoin(spot, eq(spot.id, spotVideo.spotId))
-    .where(and(eq(spotVideo.submittedBy, userId), eq(spotVideo.status, "approved"), stillPays))
+    .where(and(eq(spotVideo.submittedBy, userId), eq(spotVideo.status, "approved"), decidedByOthers(spotVideo.reviewedBy, spotVideo.submittedBy), stillPays))
     .groupBy(spotVideo.spotId);
 
   return {
@@ -65,6 +80,8 @@ export async function earnedBy(db: Database, userId: string): Promise<Earned> {
   };
 }
 
+// 22023: a zone Intl knows but Postgres's tz database doesn't (US/Pacific-New).
+const isUnknownZone = (error: unknown) => errorSummary(error).code === "22023";
 const weekIn = (timeZone: string, at: SQL) => sql`to_char(date_trunc('week', ${at} at time zone ${timeZone}), 'YYYY-MM-DD')`;
 const spamRejected = (status: SQL, reason: SQL, reasons: readonly string[]) =>
   sql`(${status} = 'rejected' and ${reason} in (${sql.join(reasons.map((value) => sql`${value}`), sql`, `)}))`;
@@ -73,9 +90,9 @@ const spamRejected = (status: SQL, reason: SQL, reasons: readonly string[]) =>
  * Weeks (Monday to Sunday in `timeZone`) with a send, kept even if it's rejected later unless as spam; a check made at a
  * spot; or a decision on someone else's change.
  */
-export async function activityWeeks(db: Database, userId: string, timeZone: string): Promise<{ counted: number[]; thisWeek: number }> {
+export async function activityWeeks(db: Database, userId: string, timeZone: string): Promise<Result<{ counted: number[]; thisWeek: number }, AppError>> {
   const sentAt = sql.raw("sent_at");
-  const result = await db.execute<{ this_week: string; weeks: string[] }>(sql`
+  const query = db.execute<{ this_week: string; weeks: string[] }>(sql`
     select ${weekIn(timeZone, sql`now()`)} as this_week, array(
       select distinct ${weekIn(timeZone, sentAt)} from (
         select ${submission.createdAt} as sent_at from ${submission}
@@ -90,9 +107,16 @@ export async function activityWeeks(db: Database, userId: string, timeZone: stri
         select ${reviewEvent.createdAt} from ${reviewEvent} where ${decisionOnOthers(userId)}
       ) sends
     ) as weeks`);
+  let result: Awaited<typeof query>;
+  try {
+    result = await query;
+  } catch (error) {
+    if (isUnknownZone(error)) return err({ code: "validation_failed", message: "Unknown time zone" });
+    throw error;
+  }
   const [row] = result.rows;
   if (!row) throw new Error("The weeks query returns one row");
-  return { counted: row.weeks.map(weekOfDate), thisWeek: weekOfDate(row.this_week) };
+  return ok({ counted: row.weeks.map(weekOfDate), thisWeek: weekOfDate(row.this_week) });
 }
 
 // shortcut: reads every decision of the window on each call; keep a daily figure when the tables grow.

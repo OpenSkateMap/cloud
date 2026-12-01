@@ -38,6 +38,12 @@ describe("points", () => {
     const nextWeek = { id: "next", spotId: "s1", createdAt: at("2026-11-30T00:00:00Z") };
     expect([...paidChecks([nextWeek, sameWeek, ...monday])].sort()).toEqual(["m1", "m2", "m3", "m4", "m5", "next"]);
   });
+
+  test("a spot whose check the day's cap left unpaid is paid on another day that week", () => {
+    const monday = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `m${n}`, spotId: `s${n}`, createdAt: at(`2026-11-23T0${n}:00:00Z`) }));
+    const tuesday = { id: "tue", spotId: "s6", createdAt: at("2026-11-24T10:00:00Z") };
+    expect([...paidChecks([...monday, tuesday])].sort()).toEqual(["m1", "m2", "m3", "m4", "m5", "tue"]);
+  });
 });
 
 describe("levels", () => {

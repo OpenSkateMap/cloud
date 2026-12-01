@@ -6,10 +6,13 @@ import { parseAppleTokenSettings } from "../lib/auth-settings.ts";
 import { answers, authedRoute, jsonBody } from "../lib/routes.ts";
 import { ContributorStatsSchema, CuratorApplicationDraftSchema, CuratorApplicationSchema, TimeZoneSchema } from "../lib/contributor-schemas.ts";
 import { reply } from "../lib/respond.ts";
+import { sharedAnswer } from "../lib/shared-answer.ts";
 import { limitWrites } from "../middleware/rate-limit.ts";
 import { deleteAccount, eraseElsewhere } from "../services/account.ts";
 import { applyToCurate, curatorStanding } from "../services/curators.ts";
-import { contributorStats } from "../services/stats.ts";
+import { contributorStats, typicalReviewHours } from "../services/stats.ts";
+
+const TYPICAL_REVIEW_SECONDS = 3600;
 
 const getMeRoute = authedRoute({
   method: "get",
@@ -38,7 +41,7 @@ const getMyStatsRoute = authedRoute({
   tags: ["contribute"],
   summary: "Your points, level and weekly streak",
   description:
-    "Computed on every call from what you sent and what curators decided. Points come only with approval (a new spot 25; a photo 5, three per spot, and 10 once for a spot's first photos; a video link 10, two per spot; a fact edit 5, once per spot a week; a check made at the spot 2, once per spot a week and five a day). A week counts when you sent anything (rejections keep it unless as spam), checked a spot there, or decided someone's change.",
+    "Computed on every call from what you sent and what curators decided (`typicalReviewHours`, everyone's, is up to an hour old). Points come only with approval (a new spot 25; a photo 5, three per spot, and 10 once for a spot's first photos; a video link 10, two per spot; a fact edit 5, once per spot a week; a check made at the spot 2, once per spot a week and five a day). A week counts when you sent anything (rejections keep it unless as spam), checked a spot there, or decided someone's change.",
   request: { query: z.object({ timeZone: TimeZoneSchema.default("UTC") }) },
   responses: answers(ContributorStatsSchema, "GetMyStatsResponse", "Your numbers now"),
 });
@@ -60,7 +63,21 @@ const applyToCurateRoute = authedRoute(
 
 export const me = createRouter()
   .openapi(getMeRoute, async (c) => c.json(success(await toMe(c.var.user, c.env, await curatorStanding(c.var.database.db, c.var.user))), 200))
-  .openapi(getMyStatsRoute, async (c) => c.json(success(await contributorStats(c.var.database.db, c.var.user.id, c.req.valid("query").timeZone)), 200))
+  .openapi(getMyStatsRoute, async (c) => {
+    const { db } = c.var.database;
+    // Everyone's figure, so one answer per data centre an hour; the key is a URL no route serves.
+    const typical = () =>
+      sharedAnswer(
+        {
+          key: new URL("/internal/typical-review-hours", c.req.url).href,
+          seconds: TYPICAL_REVIEW_SECONDS,
+          schema: ContributorStatsSchema.shape.typicalReviewHours,
+          waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+        },
+        () => typicalReviewHours(db),
+      );
+    return reply(c, await contributorStats(db, c.var.user.id, c.req.valid("query").timeZone, typical));
+  })
   .openapi(applyToCurateRoute, async (c) => reply(c, await applyToCurate(c.var.database.db, c.var.user, c.req.valid("json"))))
   .openapi(deleteMeRoute, async (c) => {
     await deleteAccount(c.var.database.db, c.env.PHOTOS, c.var.user.id, { apple: parseAppleTokenSettings(c.env) });

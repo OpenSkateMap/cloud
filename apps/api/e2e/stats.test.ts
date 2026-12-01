@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
-import { inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { weekOfDate } from "../src/lib/contribution-rules.ts";
 import { ContributorStatsSchema } from "../src/lib/contributor-schemas.ts";
 import { activityWeeks, earnedBy, typicalReviewHours } from "../src/services/stats.ts";
@@ -43,7 +43,9 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
     });
   const edit = (by: Rider, spotId: string, changedFields: SubmissionRow["changedFields"], fields: Partial<SubmissionRow> = {}) =>
     approved(by, spotId, { kind: "edit_spot", changedFields, ...fields });
-  const video = (by: Rider, spotId: string) => {
+  const weeksOf = async (who: Rider, zone: string) => (await activityWeeks(db, who.userId, zone))._unsafeUnwrap().counted;
+  const json = (method: string, as: Rider, body: unknown) => ({ method, headers: { ...as.bearer, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const video = (by: Rider, spotId: string, fields: Partial<typeof spotVideo.$inferInsert> = {}) => {
     const externalId = crypto.randomUUID().slice(0, 11);
     return db.insert(spotVideo).values({
       id: crypto.randomUUID(),
@@ -55,6 +57,7 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
       submittedBy: by.userId,
       reviewedBy: curator.userId,
       reviewedAt: new Date(),
+      ...fields,
     });
   };
 
@@ -114,8 +117,8 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
     await approved(weekly, spotId, { id: own, reviewedBy: weekly.userId, createdAt: new Date("2026-10-14T12:00:00Z") });
     await db.insert(reviewEvent).values({ submissionId: own, actorId: weekly.userId, action: "approve", createdAt: new Date("2026-10-21T12:00:00Z") });
 
-    expect(await earnedBy(db, weekly.userId)).toMatchObject({ newSpots: 1 });
-    const { counted } = await activityWeeks(db, weekly.userId, "UTC");
+    expect(await earnedBy(db, weekly.userId)).toMatchObject({ newSpots: 0 });
+    const counted = await weeksOf(weekly, "UTC");
     expect(counted).toContain(weekOfDate("2026-10-05"));
     expect(counted).toContain(weekOfDate("2026-10-12"));
     expect(counted).not.toContain(weekOfDate("2026-10-19"));
@@ -132,15 +135,20 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
       { spotId, userId: weekly.userId, answer: "knobbed", accuracy: 8, atSpot: true, day: "2026-09-09", createdAt: new Date("2026-09-09T12:00:00Z") },
     ]);
 
-    const utc = (await activityWeeks(db, weekly.userId, "UTC")).counted;
+    await video(weekly, spotId, { status: "rejected", rejectReason: "not_skating", createdAt: new Date("2026-08-12T12:00:00Z") });
+    await video(weekly, spotId, { status: "rejected", rejectReason: "duplicate", createdAt: new Date("2026-08-19T12:00:00Z") });
+
+    const utc = await weeksOf(weekly, "UTC");
     expect(utc).toContain(weekOfDate("2026-11-16"));
     expect(utc).not.toContain(weekOfDate("2026-11-23"));
     expect(utc).toContain(weekOfDate("2026-11-02"));
     expect(utc).not.toContain(weekOfDate("2026-10-26"));
     expect(utc).toContain(weekOfDate("2026-09-07"));
     expect(utc).not.toContain(weekOfDate("2026-08-31"));
+    expect(utc).not.toContain(weekOfDate("2026-08-10"));
+    expect(utc).toContain(weekOfDate("2026-08-17"));
 
-    const tokyo = (await activityWeeks(db, weekly.userId, "Asia/Tokyo")).counted;
+    const tokyo = await weeksOf(weekly, "Asia/Tokyo");
     expect(tokyo).toContain(weekOfDate("2026-11-23"));
     expect(tokyo).not.toContain(weekOfDate("2026-11-16"));
   });
@@ -155,13 +163,97 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
     expect(stats.bestStreakWeeks).toBeGreaterThanOrEqual(1);
   });
 
-  test("the typical review time is a median over enough decisions", async () => {
-    const spotId = await newSpot();
-    for (let decision = 0; decision < 5; decision += 1) {
-      await approved(other, spotId, { createdAt: new Date(Date.now() - 2 * 3_600_000), reviewedAt: new Date() });
+  test("a Sunday evening send in Los Angeles counts for that week, though it's Monday in UTC", async () => {
+    const angeleno = await createRider(db, "Angeleno");
+    try {
+      await approved(angeleno, await newSpot(), { status: "pending", reviewedBy: null, reviewedAt: null, spotId: null, createdAt: new Date("2026-11-30T05:00:00Z") });
+      const weeks = await weeksOf(angeleno, "America/Los_Angeles");
+      expect(weeks).toEqual([weekOfDate("2026-11-23")]);
+      expect(await weeksOf(angeleno, "UTC")).toEqual([weekOfDate("2026-11-30")]);
+    } finally {
+      await db.delete(submission).where(inArray(submission.submittedBy, [angeleno.userId]));
+      await db.delete(user).where(inArray(user.id, [angeleno.userId]));
     }
-    const hours = await typicalReviewHours(db);
-    expect(hours).not.toBeNull();
-    expect(hours!).toBeGreaterThanOrEqual(0);
+  });
+
+  test("a send now counts this week at both ends of the clock", async () => {
+    const traveller = await createRider(db, "Traveller");
+    try {
+      await approved(traveller, await newSpot(), { status: "pending", reviewedBy: null, reviewedAt: null, spotId: null });
+      for (const zone of ["Pacific%2FKiritimati", "Pacific%2FPago_Pago"]) {
+        expect(await read(ContributorStatsSchema, `/v1/me/stats?timeZone=${zone}`, { headers: traveller.bearer })).toMatchObject({ thisWeekCounted: true, streakWeeks: 1 });
+      }
+    } finally {
+      await db.delete(submission).where(inArray(submission.submittedBy, [traveller.userId]));
+      await db.delete(user).where(inArray(user.id, [traveller.userId]));
+    }
+  });
+
+  test("a zone Postgres doesn't know is a 422, not a crash", async () => {
+    const answer = await call("/v1/me/stats?timeZone=US%2FPacific-New", { headers: weekly.bearer });
+    expect([answer.status, answer.body.error?.code]).toEqual([422, "validation_failed"]);
+  });
+
+  test("approving your own spot, photos or video earns nothing", async () => {
+    const own = await createRider(db, "Self Approver");
+    try {
+      const spotId = await newSpot();
+      await approved(own, spotId, { reviewedBy: own.userId, approvedPhotoCount: 2, firstPhotos: true });
+      await video(own, spotId, { reviewedBy: own.userId });
+      expect(await earnedBy(db, own.userId)).toEqual({ newSpots: 0, photos: 0, firstPhotoSpots: 0, videos: 0, factEdits: 0, checks: 0 });
+    } finally {
+      await db.delete(submission).where(inArray(submission.submittedBy, [own.userId]));
+      await db.delete(user).where(inArray(user.id, [own.userId]));
+    }
+  });
+
+  test("private spots earn nothing and keep no week", async () => {
+    const keeper = await createRider(db, "Private Keeper");
+    try {
+      const collectionId = crypto.randomUUID();
+      expect((await call(`/v1/collections/${collectionId}`, json("PUT", keeper, { name: "Mine" }))).status).toBe(200);
+      const body = { kind: "new_spot", title: "Garage Box", spotKind: "diy", latitude: -60, longitude: 10.5, collectionId, photos: [] };
+      const saved = await call(`/v1/submissions/${crypto.randomUUID()}`, json("PUT", keeper, body));
+      expect([saved.status, saved.body.data?.status]).toEqual([200, "approved"]);
+      expect(await read(ContributorStatsSchema, "/v1/me/stats", { headers: keeper.bearer })).toMatchObject({ points: 0, totalWeeks: 0, thisWeekCounted: false });
+    } finally {
+      await db.delete(submission).where(inArray(submission.submittedBy, [keeper.userId]));
+      await db.delete(spot).where(sql`${spot.createdBy} = ${keeper.userId}`);
+      await db.delete(user).where(inArray(user.id, [keeper.userId]));
+    }
+  });
+
+  test("the typical review time is the median of others' decisions over 90 days, null under five", async () => {
+    const rolledBack = new Error("rolled back");
+    const medians: (number | null)[] = [];
+    const now = Date.now();
+    const work = db.transaction(async (tx) => {
+      const window = sql`now() - interval '91 days'`;
+      await tx.update(submission).set({ reviewedAt: sql`${submission.reviewedAt} - interval '1000 days'` }).where(sql`${submission.reviewedAt} > ${window}`);
+      await tx.update(spotVideo).set({ reviewedAt: sql`${spotVideo.reviewedAt} - interval '1000 days'` }).where(sql`${spotVideo.reviewedAt} > ${window}`);
+      const decided = (hours: number, reviewedBy = curator.userId) =>
+        tx.insert(submission).values({
+          id: crypto.randomUUID(),
+          kind: "new_spot",
+          status: "rejected",
+          rejectReason: "duplicate",
+          submittedBy: other.userId,
+          title: "Timed",
+          spotKind: "street",
+          location: { latitude: -60, longitude: 10 },
+          reviewedBy,
+          createdAt: new Date(now - hours * 3_600_000),
+          reviewedAt: new Date(now),
+        });
+      for (const hours of [1, 2, 3, 4]) await decided(hours);
+      medians.push(await typicalReviewHours(tx));
+      await decided(100);
+      medians.push(await typicalReviewHours(tx));
+      for (let self = 0; self < 5; self += 1) await decided(0, other.userId);
+      medians.push(await typicalReviewHours(tx));
+      throw rolledBack;
+    });
+    await expect(work).rejects.toThrow("rolled back");
+    expect(medians).toEqual([null, 3, 3]);
   });
 });

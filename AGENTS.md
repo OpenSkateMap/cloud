@@ -394,19 +394,22 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **`GET /v1/me/stats?timeZone=`** (`src/services/stats.ts`) computes everything on read from submissions, videos, spot
   checks and review events, so there are no counters to keep in step. Every number is in `RULES`
   (`src/lib/contribution-rules.ts`, unit-tested): tune them there. The zone must be an IANA name (`TimeZoneSchema`: Postgres
-  reads a bare `+05:30` with POSIX's inverted sign); UTC by default.
+  reads a bare `+05:30` with POSIX's inverted sign); UTC by default. A name Intl knows but Postgres's tz database doesn't
+  (`US/Pacific-New`, SQLSTATE 22023) is a 422 too.
 - **Points come with approval only**, for what's still on the map (a spot taken down for a rule takes its points back;
   `unsafe_or_gone` doesn't, `RULES.keepsPoints`): a new spot 25; a photo or clip 5 (a clip is a photo that plays, so it
   counts once), three per spot and person, counted from `approved_photo_count` (stored at approval, so an edit replacing
   them later doesn't take them back; 0038 backfilled older approvals from the photos still on the spot); 10 once per spot, to whoever's `first_photos` approval came first; a video
   link 10, two per spot; an edit changing facts 5, once per spot in 7 days; a confirmation made at the spot 2 (`paidChecks`).
-  Curators' decisions earn nothing. Levels follow `RULES.levels.thresholds`, then one more every 2,000.
+  Curators' decisions earn nothing, and nothing approved by its own sender earns (`reviewed_by is distinct from
+  submitted_by`: an admin's own spots, edits and videos). Levels follow `RULES.levels.thresholds`, then one more every 2,000.
 - **Weeks** run Monday to Sunday in the zone. One counts when the person sent a spot, an edit or a video (pending counts:
   it locks at send, and only a spam rejection voids it, `RULES.spam`: `not_a_spot`, `not_skating`, `inappropriate`),
   made a check at the spot, or decided someone else's change (their `review_event`). A missed week spends a banked rest
   week (one per 4 in a row, at most 2), which keeps the run without adding to it (`streakOf`). Sends can't be withdrawn
   yet; one that's deleted later voids its week by itself.
-- `typicalReviewHours` is everyone's median from sending to a decision over 90 days, null under 5 decisions.
+- `typicalReviewHours` is everyone's median from sending to someone else's decision over 90 days, null under 5
+  decisions; the route shares it through `sharedAnswer` for an hour per data centre.
 
 ## Collections and private spots
 

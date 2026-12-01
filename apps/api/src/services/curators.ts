@@ -3,6 +3,7 @@ import { city, cityEditor, curatorApplication, profile, reviewEvent, spot, spotV
 import { and, asc, count, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { CurrentUser } from "../env.ts";
 import { lockFor } from "../lib/advisory-lock.ts";
+import { logFailure } from "../lib/log.ts";
 import { RULES } from "../lib/contribution-rules.ts";
 import type { CuratorApplication, CuratorApplicationCard, CuratorInvite, CuratorProgress } from "../lib/contributor-schemas.ts";
 import type { AppError } from "../lib/errors.ts";
@@ -185,18 +186,27 @@ export async function lapseCurators(db: Database): Promise<number> {
   const accounts = await db.selectDistinct({ userId: cityEditor.userId }).from(cityEditor).where(lapsing);
   let lapsed = 0;
   for (const { userId } of accounts) {
-    lapsed += await db.transaction(async (tx) => {
-      // Grants and approvals take the same lock, so none lands between reading the grants and the demotion.
-      await lockFor(tx, "curator", userId);
-      const taken = await tx.delete(cityEditor).where(and(eq(cityEditor.userId, userId), lapsing)).returning({ cityId: cityEditor.cityId });
-      if (taken.length > 0) {
-        await tx
-          .update(user)
-          .set({ role: "user", updatedAt: new Date() })
-          .where(and(eq(user.id, userId), eq(user.role, "editor"), sql`not exists (select 1 from ${cityEditor} where ${cityEditor.userId} = ${user.id})`));
-      }
-      return taken.length;
-    });
+    try {
+      lapsed += await lapseCurator(db, userId);
+    } catch (error) {
+      // One account's lock timeout mustn't keep the rest from lapsing; tomorrow's run retries it.
+      logFailure("Curator lapse", error);
+    }
   }
   return lapsed;
+}
+
+function lapseCurator(db: Database, userId: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    // Grants and approvals take the same lock, so none lands between reading the grants and the demotion.
+    await lockFor(tx, "curator", userId);
+    const taken = await tx.delete(cityEditor).where(and(eq(cityEditor.userId, userId), lapsing)).returning({ cityId: cityEditor.cityId });
+    if (taken.length > 0) {
+      await tx
+        .update(user)
+        .set({ role: "user", updatedAt: new Date() })
+        .where(and(eq(user.id, userId), eq(user.role, "editor"), sql`not exists (select 1 from ${cityEditor} where ${cityEditor.userId} = ${user.id})`));
+    }
+    return taken.length;
+  });
 }

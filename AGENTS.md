@@ -219,10 +219,13 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   lapses quiet curators (see Review).
 - **A new spot may have no photo** (Ertem, 2026-10-30; 0–10): it shows its kind until an edit adds one.
 - **The history says what each contribution did** (`loadSubmissions`, so review cards carry it too): `photoCount` and
-  `photoKeys` are its new uploads until it's approved, then those of them on the spot now in the spot's order
-  (`photoKeysOnSpot`: a spot photo is tied to its upload by the R2 key, unique per upload), so the submitter can show their
-  own pending photos on the spot; `isCover` when one of them leads the spot. `firstPhotos` is stored at approval
-  (`first_photos`, cleared by an undo) because later edits can't tell whether the spot had photos before.
+  `photoKeys` are its new uploads until it's approved, then the spot photos its approval put there (`published_photo_ids`)
+  that are still on the spot, in the spot's order, so the submitter can show their own pending photos on the spot;
+  `isCover` when one of them leads the spot. Approvals before 0041 recorded none: their uploads on the spot stand in, tied
+  by R2 key (unique per upload). Credit (`approved_photo_count`, `published_photo_ids`) and `firstPhotos` (`first_photos`)
+  are stored at approval from the photo rows that approval itself inserted, read under the spot's row lock `applyEdit`
+  takes, so a re-sent upload already on the spot earns nothing and two concurrent approvals can't both be first; an undo
+  clears all three.
 - **Photos first, then the submission.** A submission referencing a photo the same account hasn't uploaded is a 422
   with `details.missingPhotos`.
 - **Metadata never reaches storage.** `cleanJpeg()` (`src/lib/jpeg.ts`) keeps only what decodes the image (an allowlist:

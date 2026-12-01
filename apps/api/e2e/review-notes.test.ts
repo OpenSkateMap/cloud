@@ -176,6 +176,31 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     expect(await fromHistory(appended)).toMatchObject({ isCover: false });
   });
 
+  test("an approval credits only the photos it put on the spot: a re-sent upload already there, deselected, earns nothing", async () => {
+    const [shown, fresh] = [await uploadPhoto(), await uploadPhoto()];
+    const spotId = SubmissionSchema.parse((await approve(await submitSpot([shown!]))).body.data).spotId!;
+    made.spots.push(spotId);
+    const id = newId();
+    expect((await call(`/v1/spot-edits/${id}`, json("PUT", rider, { spotId, changes: {}, photos: [upload(shown!), upload(fresh!)] }))).status).toBe(200);
+    expect((await approve(id, { edits: { photoIds: [fresh] } })).status).toBe(200);
+    expect(await approvedPhotoCount(id)).toBe(1);
+    expect(await fromHistory(id)).toMatchObject({ photoCount: 1, photoKeys: [await keyOf(fresh!)], firstPhotos: false });
+  });
+
+  test("of two approvals bringing photos to a bare spot at once, only one gets first photos", async () => {
+    const bare = await bareSpot();
+    const ids = [newId(), newId()];
+    for (const id of ids) {
+      const photo = await uploadPhoto();
+      expect((await call(`/v1/spot-edits/${id}`, json("PUT", rider, { spotId: bare, changes: {}, photos: [upload(photo)] }))).status).toBe(200);
+    }
+    const requests = await Promise.all(ids.map((id) => approveRequest(id)));
+    const answers = await Promise.all(ids.map((id, index) => call(`/v1/review/${id}/approve`, requests[index])));
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200]);
+    const firsts = await db.select({ firstPhotos: submission.firstPhotos }).from(submission).where(inArray(submission.id, ids));
+    expect(firsts.filter((row) => row.firstPhotos)).toHaveLength(1);
+  });
+
   test("a fact-only edit adds no photos; an approval stores how many photos it put on the spot, and an undo clears that and first photos", async () => {
     const bare = await bareSpot();
     const facts = newId();

@@ -288,6 +288,13 @@
       "when": 1796122716226,
       "tag": "0040_submission_spot_index",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796122743934,
+      "tag": "0041_submission_published_photos",
+      "breakpoints": true
     }
   ]
 }

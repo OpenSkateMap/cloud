@@ -163,15 +163,18 @@ async function publishPrivately(tx: Database, submitterId: string, submissionId:
   await tx.insert(reviewEvent).values({ submissionId, actorId: submitterId, action: "approve", details: { spotId: created.id, private: true, collectionId } });
 }
 
-// A submission's own uploads on its spot now; R2 keys are unique per upload, so the key ties a spot photo to its upload.
-const ownPhotosOnSpot = sql`from ${submissionPhoto}
-  join ${photoUpload} on ${photoUpload.id} = ${submissionPhoto.photoId}
-  join ${spotPhoto} on ${spotPhoto.spotId} = ${submission.spotId} and ${spotPhoto.r2Key} = ${photoUpload.r2Key}
-  where ${submissionPhoto.submissionId} = ${submission.id}`;
+// The photos its approval put on its spot that are still there. Approvals before 0041 didn't record them: their uploads on
+// the spot stand in, tied by R2 key (unique per upload).
+const ownPhotosOnSpot = sql`from ${spotPhoto} where ${spotPhoto.spotId} = ${submission.spotId} and (
+  ${spotPhoto.id} = any(${submission.publishedPhotoIds})
+  or (${submission.publishedPhotoIds} is null and exists (
+    select 1 from ${submissionPhoto} join ${photoUpload} on ${photoUpload.id} = ${submissionPhoto.photoId}
+    where ${submissionPhoto.submissionId} = ${submission.id} and ${photoUpload.r2Key} = ${spotPhoto.r2Key}
+  )))`;
 
 // Nested fragments: in a single-table select, drizzle strips the table from columns at a selection's top level only.
-/** SQL, beside a submission: the keys of its uploads on its spot now, in the spot's order. Meaningful once approved. */
-export const photoKeysOnSpot = sql<string[]>`array(${sql`select ${spotPhoto.r2Key} ${ownPhotosOnSpot} order by ${spotPhoto.position}`})`;
+/** SQL, beside a submission: the keys of its photos on its spot now, in the spot's order. Meaningful once approved. */
+const photoKeysOnSpot = sql<string[]>`array(${sql`select ${spotPhoto.r2Key} ${ownPhotosOnSpot} order by ${spotPhoto.position}`})`;
 const leadsSpot = sql<boolean>`exists (${sql`select 1 ${ownPhotosOnSpot} and ${spotPhoto.position} = 0`})`;
 
 export function mySubmissions(db: Database, userId: string) {

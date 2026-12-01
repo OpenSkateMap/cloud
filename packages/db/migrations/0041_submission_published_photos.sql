@@ -1,0 +1,1 @@
+ALTER TABLE "submission" ADD COLUMN "published_photo_ids" text[];

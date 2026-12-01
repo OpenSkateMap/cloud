@@ -244,10 +244,12 @@ export async function applyEdit(
   row: EditRow,
   edits: SpotEdits,
   checkPlace: (location: Location) => Promise<Result<void, AppError>>,
-): Promise<Result<z.infer<typeof ApprovedEditSchema> & { spotId: string }, AppError>> {
+): Promise<Result<z.infer<typeof ApprovedEditSchema> & { spotId: string; published: Published }, AppError>> {
   if (row.spotId === null) return err({ code: "conflict", message: "The spot this edit was for is gone" });
   const current = await editableSpot(tx, row.spotId, { forUpdate: true });
   if (!current) return err({ code: "conflict", message: "The spot this edit was for is gone" });
+  // Read under the spot's row lock, so of two approvals adding photos to a bare spot only one finds it bare.
+  const hadPhotos = (await tx.$count(spotPhoto, eq(spotPhoto.spotId, row.spotId))) > 0;
 
   const suggested = withChanges(row, edits);
   const previous: ValuesRecord = {};
@@ -285,7 +287,16 @@ export async function applyEdit(
       photos = await replacePhotos(tx, row.spotId, row.basePhotoIds, picked);
     }
   }
-  return ok({ spotId: row.spotId, previous, applied, addedPhotoIds, ...(photos === undefined ? {} : { photos }) });
+  const before = new Set(photos?.before.map((photo) => photo.id));
+  const photoIds = photos === undefined ? addedPhotoIds : photos.after.filter((id) => !before.has(id));
+  const published = { photoIds, firstPhotos: !hadPhotos && photoIds.length > 0 };
+  return ok({ spotId: row.spotId, previous, applied, addedPhotoIds, ...(photos === undefined ? {} : { photos }), published });
+}
+
+/** The spot photos an approval itself put on the spot, and whether they're its first. */
+export interface Published {
+  readonly photoIds: string[];
+  readonly firstPhotos: boolean;
 }
 
 async function appendPhotos(tx: Database, spotId: string, added: EntryPhoto[]): Promise<string[]> {

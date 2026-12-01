@@ -55,6 +55,8 @@ export const submission = pgTable(
     firstPhotos: boolean("first_photos").notNull().default(false),
     /** Set at approval: how many of its uploads went on the spot; points stay due if a later edit replaces them. */
     approvedPhotoCount: integer("approved_photo_count").notNull().default(0),
+    /** Set at approval: the spot photos it put on the spot. Null when undecided or approved before 0041 (matched by key). */
+    publishedPhotoIds: text("published_photo_ids").array(),
     reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     createdAt: createdAt(),

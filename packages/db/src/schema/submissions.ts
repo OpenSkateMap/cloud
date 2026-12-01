@@ -68,6 +68,7 @@ export const submission = pgTable(
     // Foreign keys whose ON DELETE would otherwise scan the table when a collection or an account goes.
     index("submission_collection_idx").on(table.collectionId).where(sql`${table.collectionId} is not null`),
     index("submission_reviewed_by_idx").on(table.reviewedBy).where(sql`${table.reviewedBy} is not null`),
+    index("submission_spot_idx").on(table.spotId).where(sql`${table.spotId} is not null`),
     check("submission_title_length", sql`char_length(${table.title}) between 1 and 120`),
     check("submission_description_length", sql`char_length(${table.description}) <= 2000`),
     check("submission_note_length", sql`char_length(${table.note}) <= 500`),

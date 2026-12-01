@@ -1,0 +1,1 @@
+CREATE INDEX "submission_spot_idx" ON "submission" USING btree ("spot_id") WHERE "submission"."spot_id" is not null;

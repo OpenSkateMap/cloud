@@ -163,11 +163,14 @@ async function publishPrivately(tx: Database, submitterId: string, submissionId:
   await tx.insert(reviewEvent).values({ submissionId, actorId: submitterId, action: "approve", details: { spotId: created.id, private: true, collectionId } });
 }
 
-// The photos its approval put on its spot that are still there. Approvals before 0041 didn't record them: their uploads on
-// the spot stand in, tied by R2 key (unique per upload).
+// Code before 0041 approves without writing the ids, so ids that don't match the count are an earlier approval's.
+const recordedPhotos = sql`(cardinality(${submission.publishedPhotoIds}) = ${submission.approvedPhotoCount})`;
+
+// The photos its approval put on its spot that are still there. Approvals that didn't record them (before 0041, or by
+// code rolled back to then) fall back to their uploads on the spot, tied by R2 key (unique per upload).
 const ownPhotosOnSpot = sql`from ${spotPhoto} where ${spotPhoto.spotId} = ${submission.spotId} and (
-  ${spotPhoto.id} = any(${submission.publishedPhotoIds})
-  or (${submission.publishedPhotoIds} is null and exists (
+  (${recordedPhotos} and ${spotPhoto.id} = any(${submission.publishedPhotoIds}))
+  or (${recordedPhotos} is not true and exists (
     select 1 from ${submissionPhoto} join ${photoUpload} on ${photoUpload.id} = ${submissionPhoto.photoId}
     where ${submissionPhoto.submissionId} = ${submission.id} and ${photoUpload.r2Key} = ${spotPhoto.r2Key}
   )))`;

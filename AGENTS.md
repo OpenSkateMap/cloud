@@ -221,8 +221,9 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **The history says what each contribution did** (`loadSubmissions`, so review cards carry it too): `photoCount` and
   `photoKeys` are its new uploads until it's approved, then the spot photos its approval put there (`published_photo_ids`)
   that are still on the spot, in the spot's order, so the submitter can show their own pending photos on the spot;
-  `isCover` when one of them leads the spot. Approvals before 0041 recorded none: their uploads on the spot stand in, tied
-  by R2 key (unique per upload). Credit (`approved_photo_count`, `published_photo_ids`) and `firstPhotos` (`first_photos`)
+  `isCover` when one of them leads the spot. Approvals before 0041 recorded none, and code rolled back to then would leave
+  stale ones, so the ids count only while their number equals `approved_photo_count`; otherwise the submission's uploads on
+  the spot stand in, tied by R2 key (unique per upload). Credit (`approved_photo_count`, `published_photo_ids`) and `firstPhotos` (`first_photos`)
   are stored at approval from the photo rows that approval itself inserted, read under the spot's row lock `applyEdit`
   takes, so a re-sent upload already on the spot earns nothing and two concurrent approvals can't both be first; an undo
   clears all three.

@@ -219,6 +219,14 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     expect(await fromHistory(id)).toMatchObject({ photoCount: 1, photoKeys: [await keyOf(fresh!)], firstPhotos: false });
   });
 
+  test("recorded photo ids that don't match the approved count are an older approval's: the history matches by key", async () => {
+    const photo = await uploadPhoto();
+    const id = await submitSpot([photo!]);
+    made.spots.push(SubmissionSchema.parse((await approve(id)).body.data).spotId!);
+    await db.update(submission).set({ publishedPhotoIds: ["left-by-1", "left-by-2"] }).where(eq(submission.id, id));
+    expect(await fromHistory(id)).toMatchObject({ photoCount: 1, photoKeys: [await keyOf(photo!)] });
+  });
+
   test("of two approvals bringing photos to a bare spot at once, only one gets first photos", async () => {
     const bare = await bareSpot();
     const ids = [newId(), newId()];

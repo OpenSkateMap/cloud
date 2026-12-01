@@ -102,13 +102,33 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     const pushes = pushRecorder();
     const id = await submitSpot([]);
     expect((await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note: "First look" }))).status).toBe(200);
+    expect((await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note: "First look" }))).status).toBe(200);
     expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
     const again = await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note: "Second look" }));
     expect(again.status).toBe(200);
     made.spots.push(SubmissionSchema.parse(again.body.data).spotId!);
     const toRider = pushes.sent.filter((push) => push.to?.includes(rider.userId));
-    expect(toRider).toHaveLength(2);
-    expect(new Set(toRider.map((push) => push.idempotencyKey))).toEqual(new Set([`review-result-${id}-approved`]));
+    expect(toRider).toHaveLength(3);
+    expect(new Set(toRider.map((push) => push.idempotencyKey))).toEqual(new Set([`review-result-${id}-approved-0`]));
+  });
+
+  test("a real reversal pushes again: approve, undo, reject, undo, approve is three pushes", async () => {
+    const pushes = pushRecorder();
+    const id = await submitSpot([]);
+    const undo = async () => expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
+    expect((await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id))).status).toBe(200);
+    await undo();
+    const rejected = await pushes.call(`/v1/review/${id}/reject`, json("POST", curator, { reason: "duplicate", seenUpdatedAt: await seen(id) }));
+    expect(rejected.status).toBe(200);
+    await undo();
+    const approved = await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id));
+    expect(approved.status).toBe(200);
+    made.spots.push(SubmissionSchema.parse(approved.body.data).spotId!);
+    expect(pushes.sent.filter((push) => push.to?.includes(rider.userId)).map((push) => push.idempotencyKey)).toEqual([
+      `review-result-${id}-approved-0`,
+      `review-result-${id}-rejected-1`,
+      `review-result-${id}-approved-1`,
+    ]);
   });
 
   test("the spot's owner's note says it's theirs; a submitter who blocked the owner gets the plain body", async () => {
@@ -122,13 +142,24 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     const ownerApproves = async (id: string, note: string) => {
       const answer = await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note }, owner));
       expect(answer.status).toBe(200);
-      return pushes.sent.findLast((push) => push.idempotencyKey === `review-result-${id}-approved`)?.body;
+      return pushes.sent.findLast((push) => push.idempotencyKey === `review-result-${id}-approved-0`)?.body;
     };
     expect(await ownerApproves(await suggest("Owner Bank"), "Thanks for this")).toBe("“Thanks for this” · the spot's owner");
 
     expect((await call(`/v1/me/blocks/${owner.userId}`, { method: "PUT", headers: rider.bearer })).status).toBe(200);
-    expect(await ownerApproves(await suggest("Owner Bank II"), "Not for you")).toBe("The spot's owner approved it");
-    expect((await call(`/v1/me/blocks/${owner.userId}`, { method: "DELETE", headers: rider.bearer })).status).toBe(200);
+    try {
+      expect(await ownerApproves(await suggest("Owner Bank II"), "Not for you")).toBe("The spot's owner approved it");
+
+      const videoId = crypto.randomUUID();
+      const externalId = crypto.randomUUID().slice(0, 11);
+      await db.insert(spotVideo).values({ id: videoId, spotId, provider: "youtube", externalId, url: `https://www.youtube.com/watch?v=${externalId}`, submittedBy: rider.userId });
+      const [row] = await db.select({ updatedAt: spotVideo.updatedAt }).from(spotVideo).where(eq(spotVideo.id, videoId));
+      const video = await pushes.call(`/v1/review/videos/${videoId}/approve`, json("POST", owner, { seenUpdatedAt: row!.updatedAt.toISOString(), note: "Not for you either" }));
+      expect(video.status).toBe(200);
+      expect(pushes.sent.findLast((push) => push.idempotencyKey === `video-result-${videoId}-approved-0`)?.body).toBe("The spot's owner approved it");
+    } finally {
+      await call(`/v1/me/blocks/${owner.userId}`, { method: "DELETE", headers: rider.bearer });
+    }
   });
 
   test("without a note, or with a blank one, the push says who approved it", async () => {
@@ -234,7 +265,7 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     const [row] = await db.select({ updatedAt: spotVideo.updatedAt }).from(spotVideo).where(eq(spotVideo.id, videoId));
     const approved = await pushes.call(`/v1/review/videos/${videoId}/approve`, json("POST", owner, { seenUpdatedAt: row!.updatedAt.toISOString(), note: "Sick line" }));
     expect(approved.status).toBe(200);
-    expect(pushes.sent.map((push) => [push.idempotencyKey, push.body])).toEqual([[`video-result-${videoId}-approved`, "“Sick line” · the spot's owner"]]);
+    expect(pushes.sent.map((push) => [push.idempotencyKey, push.body])).toEqual([[`video-result-${videoId}-approved-0`, "“Sick line” · the spot's owner"]]);
     expect((await videosOf(rider)).find((video) => video.id === videoId)).toMatchObject({ status: "approved", reviewNote: "Sick line" });
     for (const someoneElse of [owner, curator]) expect((await videosOf(someoneElse)).map((video) => video.id)).not.toContain(videoId);
 

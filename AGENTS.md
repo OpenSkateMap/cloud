@@ -313,8 +313,10 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **Curator notes**: approving a spot, an edit or a video takes an optional `note` (trimmed, at most `REVIEW_NOTE_MAX`, 140; CHECK
   on `review_note`), cleared by an undo. The submitter sees it in the history (`reviewNote`) and as the approval push's body
   (`“Great angle” · a curator`, or `· the spot's owner`); without one, or when the submitter has blocked the decider, the
-  body says who approved it. The approval push's key is the decision's (`review-result-<id>-<status>`,
-  `video-result-<id>-<status>`), so approve, undo, approve again pushes once.
+  body says who approved it (the history still shows the note). The result push's key is the decision's
+  (`review-result-<id>-<status>-<flips>`, `video-result-…`, flips: the row's earlier events of the opposite decision), so
+  approve, undo, approve again or a repeated approve pushes once, while a real reversal (approve, undo, reject, undo,
+  approve) pushes each time.
 
 ## Spot edits
 

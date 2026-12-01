@@ -1,6 +1,6 @@
 import type { Database } from "@openskatemap/db";
-import { city, cityEditor, collection, spot, spotVideo, submission, user } from "@openskatemap/db/schema";
-import { type AnyColumn, and, asc, desc, eq, gte, inArray, isNotNull, lte, not, sql } from "drizzle-orm";
+import { city, cityEditor, collection, reviewEvent, spot, spotVideo, submission, user } from "@openskatemap/db/schema";
+import { type AnyColumn, and, asc, desc, eq, gte, inArray, isNotNull, lte, not, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Context } from "hono";
 import type { AppEnv } from "../env.ts";
@@ -47,9 +47,15 @@ export async function notifyAfter(c: Context<AppEnv>, compose: (db: Database) =>
 const decidedBy = (byOwner: boolean, approved: boolean) =>
   byOwner ? (approved ? "The spot's owner approved it" : "The spot's owner looked at it") : approved ? "A curator approved it" : "A curator looked at it";
 
-// A submitter who blocked the decider never reads their words.
+// A submitter who blocked the decider never gets their words in a push.
 const approvalBody = (byOwner: boolean, note: string | null, blocked: boolean) =>
   note === null || blocked ? decidedBy(byOwner, true) : `“${note}” · ${byOwner ? "the spot's owner" : "a curator"}`;
+
+type Decided = "approved" | "rejected";
+
+/** SQL: how often `events` hold the opposite decision; a key carrying it pushes again after a real reversal, never on approve, undo, approve. */
+const flipsBefore = (status: Decided, events: SQL) =>
+  sql<number>`(select count(*) from ${reviewEvent} where ${events} and ${reviewEvent.action} = ${status === "approved" ? "reject" : "approve"})`.mapWith(Number);
 
 export async function reviewResultNotice(db: Database, decided: Submission): Promise<PushMessage | undefined> {
   if (decided.status === "pending") return undefined;
@@ -60,6 +66,7 @@ export async function reviewResultNotice(db: Database, decided: Submission): Pro
       spotOwnerId: spot.createdBy,
       isPrivate: isPrivateSubmission,
       blocked: hasBlocked(submission.submittedBy, submission.reviewedBy),
+      flips: flipsBefore(decided.status, eq(reviewEvent.submissionId, submission.id)),
     })
     .from(submission)
     .leftJoin(spot, eq(spot.id, submission.spotId))
@@ -76,8 +83,7 @@ export async function reviewResultNotice(db: Database, decided: Submission): Pro
       : isEdit ? `Your edit to ${decided.title} wasn't applied` : `${decided.title} wasn't added`,
     body: approved ? approvalBody(byOwner, decided.reviewNote ?? null, row.blocked) : decided.rejectReason === null ? decidedBy(byOwner, false) : SPOT_REJECT_REASONS[decided.rejectReason],
     destination: approved && decided.spotId !== null ? { deepLink: spotLink(decided.spotId) } : { action: { name: "open_contribute" } },
-    // Per decision, not per save: approve, undo, approve again pushes once.
-    idempotencyKey: `review-result-${decided.id}-${decided.status}`,
+    idempotencyKey: `review-result-${decided.id}-${decided.status}-${row.flips}`,
   };
 }
 
@@ -91,6 +97,7 @@ export async function videoResultNotice(db: Database, decided: VideoSubmission):
       spotTitle: spot.title,
       spotOwnerId: spot.createdBy,
       blocked: hasBlocked(spotVideo.submittedBy, spotVideo.reviewedBy),
+      flips: flipsBefore(decided.status, eq(reviewEvent.videoId, spotVideo.id)),
     })
     .from(spotVideo)
     .innerJoin(spot, eq(spot.id, spotVideo.spotId))
@@ -104,7 +111,7 @@ export async function videoResultNotice(db: Database, decided: VideoSubmission):
     title: approved ? `Your video of ${row.spotTitle} is up` : `Your video of ${row.spotTitle} wasn't added`,
     body: approved ? approvalBody(byOwner, decided.reviewNote ?? null, row.blocked) : decided.rejectReason === null ? decidedBy(byOwner, false) : VIDEO_REJECT_REASONS[decided.rejectReason],
     destination: { deepLink: spotLink(row.spotId) },
-    idempotencyKey: `video-result-${decided.id}-${decided.status}`,
+    idempotencyKey: `video-result-${decided.id}-${decided.status}-${row.flips}`,
   };
 }
 

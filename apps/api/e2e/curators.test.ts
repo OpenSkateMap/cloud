@@ -4,12 +4,12 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { CuratorApplicationCardSchema, CuratorApplicationSchema } from "../src/lib/contributor-schemas.ts";
 import { MeSchema } from "../src/lib/me.ts";
 import { lapseCurators } from "../src/services/curators.ts";
-import { curatorApprovedNotice, curatorInviteNotice } from "../src/services/notifications.ts";
+import { curatorInviteNotice } from "../src/services/notifications.ts";
 import { loadSubmissions } from "../src/services/submissions.ts";
-import { call, createRider, e2eUrl, read } from "./support.ts";
+import { call, createRider, e2eUrl, pushRecorder, read } from "./support.ts";
 import { z } from "@hono/zod-openapi";
 
-const { city, cityEditor, curatorApplication, profile, reviewEvent, spot, submission, user } = schema;
+const { city, cityEditor, curatorApplication, profile, reviewEvent, spot, spotVideo, submission, user } = schema;
 
 type Rider = Awaited<ReturnType<typeof createRider>>;
 
@@ -55,6 +55,15 @@ describe.skipIf(!e2eUrl)("city curator invitations and applications (database)",
     return ids;
   };
   const me = (as: Rider) => read(MeSchema, "/v1/me", { headers: as.bearer });
+  const seen = async (id: string) => (await db.select({ updatedAt: submission.updatedAt }).from(submission).where(eq(submission.id, id)))[0]!.updatedAt.toISOString();
+  const pendingVideo = async (by: Rider, spotId: string) => {
+    const id = crypto.randomUUID();
+    const externalId = crypto.randomUUID().slice(0, 11);
+    await db.insert(spotVideo).values({ id, spotId, provider: "youtube", externalId, url: `https://www.youtube.com/watch?v=${externalId}`, submittedBy: by.userId });
+    const [row] = await db.select({ updatedAt: spotVideo.updatedAt }).from(spotVideo).where(eq(spotVideo.id, id));
+    return { id, seenUpdatedAt: row!.updatedAt.toISOString() };
+  };
+  const spotOf = async (submissionId: string) => (await db.select({ spotId: submission.spotId }).from(submission).where(eq(submission.id, submissionId)))[0]!.spotId!;
   const apply = (as: Rider, cityId: string, note?: string) => call("/v1/me/curator-applications", json("POST", as, { cityId, note }));
 
   beforeAll(async () => {
@@ -108,9 +117,11 @@ describe.skipIf(!e2eUrl)("city curator invitations and applications (database)",
 
     const owner = await rider("Spot Owner");
     const [ownersSpot] = await addSpots(owner, porto, 1);
-    const [{ spotId }] = (await db.select({ spotId: submission.spotId }).from(submission).where(eq(submission.id, ownersSpot!))) as [{ spotId: string }];
-    const [turnedDown] = await addSpots(busy, porto, 1, { kind: "edit_spot", changedFields: ["title"], spotId, status: "rejected", rejectReason: "duplicate", reviewedBy: owner.userId });
-    await db.insert(reviewEvent).values({ submissionId: turnedDown!, actorId: owner.userId, action: "reject", details: { reason: "duplicate", as: "owner" } });
+    const spotId = await spotOf(ownersSpot!);
+    const turnedDown = crypto.randomUUID();
+    expect((await call(`/v1/spot-edits/${turnedDown}`, json("PUT", busy, { spotId, changes: { title: "Not Curator Ledge" } }))).status).toBe(200);
+    const ownerSaidNo = await call(`/v1/review/${turnedDown}/reject`, json("POST", owner, { reason: "duplicate", seenUpdatedAt: await seen(turnedDown) }));
+    expect(ownerSaidNo.status).toBe(200);
     expect((await me(busy)).curatorInvite).toMatchObject({ cityId: lisbon.id });
 
     await db.insert(cityEditor).values({ cityId: lisbon.id, userId: busy.userId });
@@ -118,6 +129,35 @@ describe.skipIf(!e2eUrl)("city curator invitations and applications (database)",
 
     await addSpots(admin, lisbon, 10);
     expect(await me(admin)).toMatchObject({ curatorInvite: null, curatorProgress: null });
+  });
+
+  test("a video a curator rejected rules the invitation out too; one the spot's owner turned down doesn't", async () => {
+    const filmer = await rider("Filmer");
+    const [first] = await addSpots(filmer, lisbon, 10);
+    const owner = await rider("Video Spot Owner");
+    const ownersSpot = await spotOf((await addSpots(owner, porto, 1))[0]!);
+
+    const toOwner = await pendingVideo(filmer, ownersSpot);
+    const byOwner = await call(`/v1/review/videos/${toOwner.id}/reject`, json("POST", owner, { reason: "duplicate", seenUpdatedAt: toOwner.seenUpdatedAt }));
+    expect(byOwner.status).toBe(200);
+    expect((await me(filmer)).curatorInvite).toMatchObject({ cityId: lisbon.id });
+
+    const toCurator = await pendingVideo(filmer, await spotOf(first!));
+    const byCurator = await call(`/v1/review/videos/${toCurator.id}/reject`, json("POST", admin, { reason: "not_skating", seenUpdatedAt: toCurator.seenUpdatedAt }));
+    expect(byCurator.status).toBe(200);
+    expect((await me(filmer)).curatorInvite).toBeNull();
+  });
+
+  test("private spots never count toward curating a city", async () => {
+    const keeper = await rider("Keeper");
+    const collectionId = crypto.randomUUID();
+    expect((await call(`/v1/collections/${collectionId}`, json("PUT", keeper, { name: "Secret ledges" }))).status).toBe(200);
+    for (let n = 0; n < 10; n += 1) {
+      const body = { kind: "new_spot", title: "Secret Ledge", spotKind: "street", latitude: -49.5, longitude: lisbon.longitude + n / 1000, collectionId, photos: [] };
+      const saved = await call(`/v1/submissions/${crypto.randomUUID()}`, json("PUT", keeper, body));
+      expect([saved.status, saved.body.data?.status]).toEqual([200, "approved"]);
+    }
+    expect(await me(keeper)).toMatchObject({ curatorInvite: null, curatorProgress: null });
   });
 
   test("the invitation names the city with the most spots; applying is open only there, once", async () => {
@@ -162,14 +202,24 @@ describe.skipIf(!e2eUrl)("city curator invitations and applications (database)",
       note: "Local",
     });
 
-    const approved = await call(`/v1/review/curator-applications/${id}/approve`, json("POST", admin));
+    const pushes = pushRecorder();
+    const approved = await pushes.call(`/v1/review/curator-applications/${id}/approve`, json("POST", admin));
     expect(approved.status).toBe(200);
+    expect(pushes.sent).toEqual([
+      {
+        idempotencyKey: `curator-approved-${id}`,
+        to: [applicant.userId],
+        topic: "review-results",
+        title: `You're a ${lisbon.name} curator`,
+        body: `New ${lisbon.name} spots and photos come to you to check.`,
+        action: { name: "open_review_queue" },
+      },
+    ]);
     expect(CuratorApplicationSchema.parse(approved.body.data)).toMatchObject({ status: "approved" });
     expect(await db.select({ via: cityEditor.grantedVia, by: cityEditor.grantedBy }).from(cityEditor).where(eq(cityEditor.userId, applicant.userId))).toEqual([
       { via: "application", by: admin.userId },
     ]);
     expect((await me(applicant)).role).toBe("editor");
-    expect(curatorApprovedNotice({ id, userId: applicant.userId, cityName: lisbon.name }).title).toBe(`You're a ${lisbon.name} curator`);
 
     expect((await call(`/v1/review/curator-applications/${id}/approve`, json("POST", admin))).status).toBe(200);
     expect((await call(`/v1/review/curator-applications/${id}/decline`, json("POST", admin))).status).toBe(409);
@@ -206,23 +256,29 @@ describe.skipIf(!e2eUrl)("city curator invitations and applications (database)",
     expect(await curatorInviteNotice(db, later!)).toBeUndefined();
   });
 
-  test("application grants lapse after 90 quiet days; script grants, admins and active curators stay", async () => {
-    const [quiet, active, scripted] = [await rider("Quiet Curator"), await rider("Active Curator"), await rider("Script Curator")];
+  test("application grants lapse after 90 days without a curator's decision; script grants, admins and active curators stay", async () => {
+    const [quiet, active, scripted, ownerOnly] = [await rider("Quiet Curator"), await rider("Active Curator"), await rider("Script Curator"), await rider("Owner-only Curator")];
     const old = new Date(Date.now() - 91 * DAY);
-    await db.update(user).set({ role: "editor" }).where(inArray(user.id, [quiet, active, scripted].map((who) => who.userId)));
+    await db.update(user).set({ role: "editor" }).where(inArray(user.id, [quiet, active, scripted, ownerOnly].map((who) => who.userId)));
     await db.insert(cityEditor).values([
       { cityId: lisbon.id, userId: quiet.userId, grantedVia: "application", grantedAt: old },
       { cityId: lisbon.id, userId: active.userId, grantedVia: "application", grantedAt: old },
       { cityId: lisbon.id, userId: scripted.userId, grantedAt: old },
+      { cityId: lisbon.id, userId: ownerOnly.userId, grantedVia: "application", grantedAt: old },
       { cityId: porto.id, userId: admin.userId, grantedVia: "application", grantedAt: old },
     ]);
-    const [someone] = await addSpots(plain, lisbon, 1);
-    await db.insert(reviewEvent).values({ submissionId: someone!, actorId: active.userId, action: "approve", createdAt: new Date(Date.now() - 10 * DAY) });
+    const [someone, another] = await addSpots(plain, lisbon, 2);
+    const recently = new Date(Date.now() - 10 * DAY);
+    await db.insert(reviewEvent).values([
+      { submissionId: someone!, actorId: active.userId, action: "approve", details: { as: "curator" }, createdAt: recently },
+      { submissionId: another!, actorId: ownerOnly.userId, action: "reject", details: { reason: "duplicate", as: "owner" }, createdAt: recently },
+    ]);
 
-    await lapseCurators(db);
-    const left = await db.select({ userId: cityEditor.userId }).from(cityEditor).where(inArray(cityEditor.userId, [quiet, active, scripted, admin].map((who) => who.userId)));
+    expect(await lapseCurators(db)).toBeGreaterThanOrEqual(2);
+    const left = await db.select({ userId: cityEditor.userId }).from(cityEditor).where(inArray(cityEditor.userId, [quiet, active, scripted, ownerOnly, admin].map((who) => who.userId)));
     expect(left.map((row) => row.userId).sort()).toEqual([active.userId, scripted.userId, admin.userId].sort());
-    expect((await db.select({ role: user.role }).from(user).where(eq(user.id, quiet.userId)))[0]?.role).toBe("user");
+    const roles = await db.select({ id: user.id, role: user.role }).from(user).where(inArray(user.id, [quiet.userId, ownerOnly.userId]));
+    expect(roles.map((row) => row.role)).toEqual(["user", "user"]);
     expect((await db.select({ role: user.role }).from(user).where(and(eq(user.id, admin.userId))))[0]?.role).toBe("admin");
   });
 });

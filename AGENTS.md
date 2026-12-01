@@ -296,9 +296,13 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   decline (unannounced). The approval that brings someone's spots in a city to exactly 10 pushes the invitation
   (`curatorInviteNotice`) once `RULES.curators.invitePush` is on: it's held until an app that can apply ships, and its
   idempotency key (person and city) keeps it to one send after. The housekeeping cron takes back application grants older than 90 days from editors who decided
-  nothing in 90 days (`lapseCurators`; `decisionOnOthers` is the one rule for "a decision", shared with the streak), and makes
-  them `user` again once no city is left; `grant-editor` grants (`script`, written over an application grant, so a city the
-  script granted never lapses) and admins are never touched.
+  nothing as a curator in 90 days (`lapseCurators`; `decisionOnOthers` is the one rule for "a decision", shared with the
+  streak, narrowed to events `as` curator, so deciding changes to your own spots doesn't keep a city), and makes them `user`
+  again once no city is left, one account per transaction; `grant-editor` grants (`script`, written over an application
+  grant, so a city the script granted never lapses) and admins are never touched. The lapse, an approved application and
+  `grant-editor` (grant or revoke) each take the account's `curator` advisory lock (`lockFor`) before reading its role or
+  grants, so none writes between another's read and write. Application cards count rejections over
+  `RULES.curators.cardRejectionsDays`.
 - **Curator notes**: approving a spot, an edit or a video takes an optional `note` (trimmed, at most `REVIEW_NOTE_MAX`, 140; CHECK
   on `review_note`), cleared by an undo. The submitter sees it in the history (`reviewNote`) and as the approval push's body
   (`“Great angle” · a curator`, or `· the spot's owner`); without one, or when the submitter has blocked the decider, the

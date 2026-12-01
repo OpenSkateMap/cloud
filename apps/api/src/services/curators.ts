@@ -1,7 +1,8 @@
 import type { Database } from "@openskatemap/db";
 import { city, cityEditor, curatorApplication, profile, reviewEvent, spot, spotVideo, submission, user } from "@openskatemap/db/schema";
-import { and, asc, count, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { CurrentUser } from "../env.ts";
+import { lockFor } from "../lib/advisory-lock.ts";
 import { RULES } from "../lib/contribution-rules.ts";
 import type { CuratorApplication, CuratorApplicationCard, CuratorInvite, CuratorProgress } from "../lib/contributor-schemas.ts";
 import type { AppError } from "../lib/errors.ts";
@@ -10,7 +11,7 @@ import { inTransaction, isUniqueViolation } from "../lib/transaction.ts";
 import { decisionOnOthers } from "./review.ts";
 
 const days = (count: number) => sql`now() - make_interval(days => ${count})`;
-const { spotsNeeded, progressFrom, noRejectionsDays, afterDeclineDays, lapseDays } = RULES.curators;
+const { spotsNeeded, progressFrom, noRejectionsDays, afterDeclineDays, lapseDays, cardRejectionsDays } = RULES.curators;
 
 /** SQL: `person`'s approved new spots that are on the map, beside a joined `spot`. */
 const spotsOnMapBy = (person: SQL | string) =>
@@ -131,7 +132,7 @@ export async function pendingApplications(db: Database, limit: number): Promise<
         select count(*) from ${submission} join ${spot} on ${spot.id} = ${submission.spotId}
         where ${spotsOnMapBy(sql`${curatorApplication.userId}`)} and ${spot.cityId} = ${curatorApplication.cityId}
       )`.mapWith(Number),
-      rejectsLast90Days: rejectionsSince(user.id, days(90)),
+      rejectsLast90Days: rejectionsSince(user.id, days(cardRejectionsDays)),
       note: curatorApplication.note,
       createdAt: curatorApplication.createdAt,
     })
@@ -155,6 +156,7 @@ export async function decideApplication(db: Database, admin: CurrentUser, id: st
     if (row.status === decision) return ok(undefined);
     if (row.status !== "pending") return err({ code: "conflict", message: `This application was already ${row.status}` });
     if (decision === "approved") {
+      await lockFor(tx, "curator", row.userId);
       await tx.insert(cityEditor).values({ cityId: row.cityId, userId: row.userId, grantedBy: admin.id, grantedVia: "application" }).onConflictDoNothing();
       await tx
         .update(user)
@@ -169,30 +171,32 @@ export async function decideApplication(db: Database, admin: CurrentUser, id: st
   return saved ? ok({ ...toApplication(saved), userId: saved.userId }) : err({ code: "internal_error", message: "The application could not be read back" });
 }
 
+/** SQL, beside `city_editor`: a grant by application to an editor who decided nothing as a curator for a while. */
+const lapsing = and(
+  eq(cityEditor.grantedVia, "application"),
+  sql`${cityEditor.grantedAt} < ${days(lapseDays)}`,
+  sql`exists (select 1 from ${user} where ${user.id} = ${cityEditor.userId} and ${user.role} = 'editor')`,
+  sql`not exists (select 1 from ${reviewEvent} where ${decisionOnOthers(sql`${cityEditor.userId}`)}
+    and ${reviewEvent.details} ->> 'as' = 'curator' and ${reviewEvent.createdAt} > ${days(lapseDays)})`,
+);
+
 /** Takes back cities granted by application from curators who decided nothing for a while; script grants and admins stay. */
 export async function lapseCurators(db: Database): Promise<number> {
-  const lapsed = await db
-    .delete(cityEditor)
-    .where(
-      and(
-        eq(cityEditor.grantedVia, "application"),
-        sql`${cityEditor.grantedAt} < ${days(lapseDays)}`,
-        sql`exists (select 1 from ${user} where ${user.id} = ${cityEditor.userId} and ${user.role} = 'editor')`,
-        sql`not exists (select 1 from ${reviewEvent} where ${decisionOnOthers(sql`${cityEditor.userId}`)} and ${reviewEvent.createdAt} > ${days(lapseDays)})`,
-      ),
-    )
-    .returning({ userId: cityEditor.userId });
-  if (lapsed.length > 0) {
-    await db
-      .update(user)
-      .set({ role: "user", updatedAt: new Date() })
-      .where(
-        and(
-          inArray(user.id, lapsed.map((row) => row.userId)),
-          eq(user.role, "editor"),
-          sql`not exists (select 1 from ${cityEditor} where ${cityEditor.userId} = ${user.id})`,
-        ),
-      );
+  const accounts = await db.selectDistinct({ userId: cityEditor.userId }).from(cityEditor).where(lapsing);
+  let lapsed = 0;
+  for (const { userId } of accounts) {
+    lapsed += await db.transaction(async (tx) => {
+      // Grants and approvals take the same lock, so none lands between reading the grants and the demotion.
+      await lockFor(tx, "curator", userId);
+      const taken = await tx.delete(cityEditor).where(and(eq(cityEditor.userId, userId), lapsing)).returning({ cityId: cityEditor.cityId });
+      if (taken.length > 0) {
+        await tx
+          .update(user)
+          .set({ role: "user", updatedAt: new Date() })
+          .where(and(eq(user.id, userId), eq(user.role, "editor"), sql`not exists (select 1 from ${cityEditor} where ${cityEditor.userId} = ${user.id})`));
+      }
+      return taken.length;
+    });
   }
-  return lapsed.length;
+  return lapsed;
 }

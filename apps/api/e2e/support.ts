@@ -61,6 +61,7 @@ export interface SentPush {
   readonly to?: string[];
   readonly title: string;
   readonly body: string;
+  readonly [field: string]: unknown;
 }
 
 /** `call` with push configured; every message the request sends lands in `sent` instead of BuzzKit. */

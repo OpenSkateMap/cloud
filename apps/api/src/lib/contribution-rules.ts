@@ -29,6 +29,8 @@ export const RULES = {
     noRejectionsDays: 30,
     afterDeclineDays: 90,
     lapseDays: 90,
+    /** The rejections an application card shows admins go back this far. */
+    cardRejectionsDays: 90,
     /** Off until an app that can apply ships; its idempotency key is per person and city, so turning it on still sends it once. */
     invitePush: false,
   },

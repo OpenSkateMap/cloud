@@ -686,7 +686,6 @@
           "longitude",
           "version",
           "cover",
-          "photoCount",
           "obstacles"
         ]
       },
@@ -982,7 +981,6 @@
           "addedBy",
           "videos",
           "votes",
-          "checksLast30Days",
           "createdAt"
         ]
       },
@@ -1753,10 +1751,6 @@
           "collectionId",
           "rejectReason",
           "removal",
-          "photoCount",
-          "photoKeys",
-          "firstPhotos",
-          "isCover",
           "createdAt",
           "updatedAt"
         ]

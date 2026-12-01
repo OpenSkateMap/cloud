@@ -47,7 +47,7 @@ export const SpotIndexRowSchema = z
     longitude,
     version: z.int().openapi({ description: "Increases with every change to any spot; the sync cursor" }),
     cover: SpotCoverSchema.nullable(),
-    photoCount: z.int().min(0).openapi({ description: "How many photos the spot has; changes only with them, which moves the version" }),
+    photoCount: z.int().min(0).optional().openapi({ description: "How many photos the spot has; changes only with them, which moves the version" }),
     obstacles: z.array(z.string()).openapi({ description: "What's there to skate (ledges, rails, …), so apps can filter the map offline" }),
   })
   .openapi("SpotIndexRow");
@@ -160,7 +160,7 @@ export const SpotDetailSchema = z
     videos: z.array(SpotVideoSchema).openapi({ description: "Approved YouTube and Instagram videos of the spot, oldest first" }),
     votes: SpotVotesSchema,
     lastCheckedAt: z.iso.datetime().nullable().optional().openapi({ description: "When someone last confirmed it (still skateable, or was here); null if nobody has" }),
-    checksLast30Days: z.int().min(0).openapi({ description: "How many confirmations (still skateable, or was here) it had in the last 30 days" }),
+    checksLast30Days: z.int().min(0).optional().openapi({ description: "How many confirmations (still skateable, or was here) it had in the last 30 days" }),
     createdAt: z.iso.datetime(),
   })
   .openapi("SpotDetail");

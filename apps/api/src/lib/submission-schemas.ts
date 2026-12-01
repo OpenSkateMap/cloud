@@ -166,12 +166,12 @@ export const SubmissionSchema = z
     rejectReason: z.enum(REJECT_REASONS).nullable().openapi({ description: "Why a curator rejected it" }),
     removal: z.object(SpotRemovalSchema.shape).nullable().openapi({ description: "Set when an admin took its spot down: the history keeps the row and says why" }),
     reviewNote: z.string().nullable().optional().openapi({ description: "The approving curator's note to the submitter, if they wrote one" }),
-    photoCount: z.int().openapi({ description: "How many photos it adds: once approved, those of its photos on the spot now; before that, its new uploads" }),
-    photoKeys: z.array(z.string()).openapi({
+    photoCount: z.int().optional().openapi({ description: "How many photos it adds: once approved, those of its photos on the spot now; before that, its new uploads" }),
+    photoKeys: z.array(z.string()).optional().openapi({
       description: "The keys of those photos, so the submitter can see their own pending photos on the spot; once approved, in the spot's order",
     }),
-    firstPhotos: z.boolean().openapi({ description: "Approved, and the spot had no photo before its photos went on it" }),
-    isCover: z.boolean().openapi({ description: "Approved, and one of its photos is the spot's cover now" }),
+    firstPhotos: z.boolean().optional().openapi({ description: "Approved, and the spot had no photo before its photos went on it" }),
+    isCover: z.boolean().optional().openapi({ description: "Approved, and one of its photos is the spot's cover now" }),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })

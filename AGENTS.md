@@ -83,9 +83,11 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   MD55Y22MQS, key M7GZGGC9Z8); without `APPLE_SIGN_IN_KEY` both steps are off. The auth schema is generated: `bunx auth generate --config src/auth/cli-config.ts --output
   ../../packages/db/src/schema/auth.ts` (in `apps/api`), then `bun run db:generate`.
 - **Zod at every boundary**: params, query, body and responses are `@hono/zod-openapi` schemas, so the spec and
-  the Swift client follow from them. Never hand-write a response type. A nullable field added to a response that already
-  exists is also `.optional()` (left out of `required`): the app still sees an optional, and decodes an older server's
-  answer that lacks it.
+  the Swift client follow from them. Never hand-write a response type. Any field added to an existing response is
+  `.optional()` (left out of `required`), nullable or not: an app built before it decodes an answer without it, and the
+  new app decodes an older server's. `test/response-compat.test.ts` fails on a property new to a schema in
+  `test/fixtures/shipped-openapi.json` that's in `required`; refresh that fixture from the spec the oldest supported app
+  was generated from (`git show <ref>:apps/api/openapi.json`), never to make the test pass.
 - **One envelope.** Success is `{ ok: true, data }`; failure is `{ ok: false, error }`, made only by `respondError`
   from an `ErrorCode`. `errorResponses` is spread into every route and must not be `as const`.
 - **Errors are values.** Expected failures travel as neverthrow results (imported only through `src/lib/result.ts`);

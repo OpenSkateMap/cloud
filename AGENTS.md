@@ -301,7 +301,9 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   script granted never lapses) and admins are never touched.
 - **Curator notes**: approving a spot, an edit or a video takes an optional `note` (trimmed, at most `REVIEW_NOTE_MAX`, 140; CHECK
   on `review_note`), cleared by an undo. The submitter sees it in the history (`reviewNote`) and as the approval push's body
-  (`“Great angle” · a curator`, or `· the spot's owner`); without one the body says who approved it.
+  (`“Great angle” · a curator`, or `· the spot's owner`); without one, or when the submitter has blocked the decider, the
+  body says who approved it. The approval push's key is the decision's (`review-result-<id>-<status>`,
+  `video-result-<id>-<status>`), so approve, undo, approve again pushes once.
 
 ## Spot edits
 

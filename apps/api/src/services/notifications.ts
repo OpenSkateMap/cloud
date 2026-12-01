@@ -10,6 +10,7 @@ import type { Submission } from "../lib/submission-schemas.ts";
 import type { VideoSubmission } from "../lib/video-schemas.ts";
 import { RoleSchema } from "../auth/roles.ts";
 import { newlyEligibleCity } from "./curators.ts";
+import { hasBlocked } from "./people.ts";
 import { curatorCities } from "./review.ts";
 import { isPrivateSubmission } from "./submissions.ts";
 
@@ -46,13 +47,20 @@ export async function notifyAfter(c: Context<AppEnv>, compose: (db: Database) =>
 const decidedBy = (byOwner: boolean, approved: boolean) =>
   byOwner ? (approved ? "The spot's owner approved it" : "The spot's owner looked at it") : approved ? "A curator approved it" : "A curator looked at it";
 
-const approvalBody = (byOwner: boolean, note: string | null) =>
-  note === null ? decidedBy(byOwner, true) : `“${note}” · ${byOwner ? "the spot's owner" : "a curator"}`;
+// A submitter who blocked the decider never reads their words.
+const approvalBody = (byOwner: boolean, note: string | null, blocked: boolean) =>
+  note === null || blocked ? decidedBy(byOwner, true) : `“${note}” · ${byOwner ? "the spot's owner" : "a curator"}`;
 
 export async function reviewResultNotice(db: Database, decided: Submission): Promise<PushMessage | undefined> {
   if (decided.status === "pending") return undefined;
   const [row] = await db
-    .select({ submitterId: submission.submittedBy, reviewedBy: submission.reviewedBy, spotOwnerId: spot.createdBy, isPrivate: isPrivateSubmission })
+    .select({
+      submitterId: submission.submittedBy,
+      reviewedBy: submission.reviewedBy,
+      spotOwnerId: spot.createdBy,
+      isPrivate: isPrivateSubmission,
+      blocked: hasBlocked(submission.submittedBy, submission.reviewedBy),
+    })
     .from(submission)
     .leftJoin(spot, eq(spot.id, submission.spotId))
     .where(eq(submission.id, decided.id));
@@ -66,9 +74,10 @@ export async function reviewResultNotice(db: Database, decided: Submission): Pro
     title: approved
       ? isEdit ? `Your edit to ${decided.title} is live` : `${decided.title} is on the map`
       : isEdit ? `Your edit to ${decided.title} wasn't applied` : `${decided.title} wasn't added`,
-    body: approved ? approvalBody(byOwner, decided.reviewNote ?? null) : decided.rejectReason === null ? decidedBy(byOwner, false) : SPOT_REJECT_REASONS[decided.rejectReason],
+    body: approved ? approvalBody(byOwner, decided.reviewNote ?? null, row.blocked) : decided.rejectReason === null ? decidedBy(byOwner, false) : SPOT_REJECT_REASONS[decided.rejectReason],
     destination: approved && decided.spotId !== null ? { deepLink: spotLink(decided.spotId) } : { action: { name: "open_contribute" } },
-    idempotencyKey: `review-result-${decided.id}-${decided.status}-${decided.updatedAt}`,
+    // Per decision, not per save: approve, undo, approve again pushes once.
+    idempotencyKey: `review-result-${decided.id}-${decided.status}`,
   };
 }
 
@@ -81,6 +90,7 @@ export async function videoResultNotice(db: Database, decided: VideoSubmission):
       spotId: spot.id,
       spotTitle: spot.title,
       spotOwnerId: spot.createdBy,
+      blocked: hasBlocked(spotVideo.submittedBy, spotVideo.reviewedBy),
     })
     .from(spotVideo)
     .innerJoin(spot, eq(spot.id, spotVideo.spotId))
@@ -92,9 +102,9 @@ export async function videoResultNotice(db: Database, decided: VideoSubmission):
     audience: { to: [row.submitterId] },
     topic: PUSH_TOPICS.reviewResults,
     title: approved ? `Your video of ${row.spotTitle} is up` : `Your video of ${row.spotTitle} wasn't added`,
-    body: approved ? approvalBody(byOwner, decided.reviewNote ?? null) : decided.rejectReason === null ? decidedBy(byOwner, false) : VIDEO_REJECT_REASONS[decided.rejectReason],
+    body: approved ? approvalBody(byOwner, decided.reviewNote ?? null, row.blocked) : decided.rejectReason === null ? decidedBy(byOwner, false) : VIDEO_REJECT_REASONS[decided.rejectReason],
     destination: { deepLink: spotLink(row.spotId) },
-    idempotencyKey: `video-result-${decided.id}-${decided.status}-${decided.updatedAt}`,
+    idempotencyKey: `video-result-${decided.id}-${decided.status}`,
   };
 }
 

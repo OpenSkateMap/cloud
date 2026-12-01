@@ -4,7 +4,7 @@ import { asc, eq, inArray, sql } from "drizzle-orm";
 import { SubmissionSchema } from "../src/lib/submission-schemas.ts";
 import { VideoSubmissionSchema } from "../src/lib/video-schemas.ts";
 import { reviewResultNotice, videoResultNotice } from "../src/services/notifications.ts";
-import { call, createRider, e2eUrl } from "./support.ts";
+import { call, createRider, e2eUrl, pushRecorder } from "./support.ts";
 
 const { city, cityEditor, photoUpload, spot, spotPhoto, spotVideo, submission, user } = schema;
 
@@ -20,7 +20,7 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
   const home = { id: `e2e-city-${tag}-notes`, slug: `e2e-${tag}-notes` };
   const made = { spots: [] as string[], uploads: [] as string[], submissions: [] as string[] };
   let db: Database;
-  let rider: Rider, curator: Rider;
+  let rider: Rider, curator: Rider, owner: Rider;
 
   const json = (method: string, as: Rider, body: unknown) => ({ method, headers: { ...as.bearer, "content-type": "application/json" }, body: JSON.stringify(body) });
   const newId = () => {
@@ -37,8 +37,9 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
   const keyOf = async (photoId: string) => (await db.select({ key: photoUpload.r2Key }).from(photoUpload).where(eq(photoUpload.id, photoId)))[0]!.key;
   const upload = (id: string) => ({ photoId: id, thumbhash, credit: { takenBy: "submitter" } });
   const seen = async (id: string) => (await db.select({ updatedAt: submission.updatedAt }).from(submission).where(eq(submission.id, id)))[0]!.updatedAt.toISOString();
-  const approve = async (id: string, body: Record<string, unknown> = {}) =>
-    call(`/v1/review/${id}/approve`, json("POST", curator, { seenUpdatedAt: await seen(id), wholePhotoList: true, ...body }));
+  const approveRequest = async (id: string, body: Record<string, unknown> = {}, as = curator) =>
+    json("POST", as, { seenUpdatedAt: await seen(id), wholePhotoList: true, ...body });
+  const approve = async (id: string, body: Record<string, unknown> = {}) => call(`/v1/review/${id}/approve`, await approveRequest(id, body));
   const approvedPhotoCount = async (id: string) =>
     (await db.select({ count: submission.approvedPhotoCount }).from(submission).where(eq(submission.id, id)))[0]!.count;
   const fromHistory = async (id: string) => {
@@ -51,10 +52,10 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     expect((await call(`/v1/submissions/${id}`, json("PUT", rider, body))).status).toBe(200);
     return id;
   };
-  const bareSpot = async (photoCount = 0) => {
+  const bareSpot = async (photoCount = 0, createdBy: string | null = null) => {
     const spotId = `e2e-spot-${tag}-${crypto.randomUUID().slice(0, 8)}`;
     made.spots.push(spotId);
-    await db.insert(spot).values({ id: spotId, title: "Bare Bank", kind: "street", location: { latitude: 51.505, longitude: -0.115 } });
+    await db.insert(spot).values({ id: spotId, title: "Bare Bank", kind: "street", location: { latitude: 51.505, longitude: -0.115 }, createdBy });
     for (let position = 0; position < photoCount; position += 1) {
       await db.insert(spotPhoto).values({ id: crypto.randomUUID(), spotId, r2Key: `photos/e2e-${tag}-${crypto.randomUUID()}.jpg`, width: 640, height: 480, thumbhash, hasPermission: true, position });
     }
@@ -65,7 +66,7 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
 
   beforeAll(async () => {
     db = (await database!).db;
-    [rider, curator] = [await createRider(db, "Rider"), await createRider(db, "Curator")];
+    [rider, curator, owner] = [await createRider(db, "Rider"), await createRider(db, "Curator"), await createRider(db, "Owner")];
     await db.insert(city).values({ ...home, name: `E2E Notes ${tag}`, countryCode: "GB", area: sql`ST_Multi(ST_MakeEnvelope(-0.125, 51.50, -0.105, 51.51, 4326))` });
     await db.update(user).set({ role: "editor" }).where(eq(user.id, curator.userId));
     await db.insert(cityEditor).values({ cityId: home.id, userId: curator.userId });
@@ -76,7 +77,7 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
     await db.delete(spot).where(inArray(spot.id, made.spots));
     await db.delete(photoUpload).where(inArray(photoUpload.id, made.uploads));
     await db.delete(city).where(eq(city.id, home.id));
-    await db.delete(user).where(inArray(user.id, [rider, curator].map((who) => who.userId)));
+    await db.delete(user).where(inArray(user.id, [rider, curator, owner].map((who) => who.userId)));
     await (await database!).close();
   });
 
@@ -95,6 +96,38 @@ describe.skipIf(!e2eUrl)("curator notes and what a contribution did (database)",
 
     expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
     expect((await fromHistory(id)).reviewNote).toBeNull();
+  });
+
+  test("approving, undoing and approving again pushes once: the key is the decision's", async () => {
+    const pushes = pushRecorder();
+    const id = await submitSpot([]);
+    expect((await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note: "First look" }))).status).toBe(200);
+    expect((await call(`/v1/review/${id}/undo`, json("POST", curator, {}))).status).toBe(200);
+    const again = await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note: "Second look" }));
+    expect(again.status).toBe(200);
+    made.spots.push(SubmissionSchema.parse(again.body.data).spotId!);
+    const toRider = pushes.sent.filter((push) => push.to?.includes(rider.userId));
+    expect(toRider).toHaveLength(2);
+    expect(new Set(toRider.map((push) => push.idempotencyKey))).toEqual(new Set([`review-result-${id}-approved`]));
+  });
+
+  test("the spot's owner's note says it's theirs; a submitter who blocked the owner gets the plain body", async () => {
+    const pushes = pushRecorder();
+    const spotId = await bareSpot(0, owner.userId);
+    const suggest = async (title: string) => {
+      const id = newId();
+      expect((await call(`/v1/spot-edits/${id}`, json("PUT", rider, { spotId, changes: { title } }))).status).toBe(200);
+      return id;
+    };
+    const ownerApproves = async (id: string, note: string) => {
+      const answer = await pushes.call(`/v1/review/${id}/approve`, await approveRequest(id, { note }, owner));
+      expect(answer.status).toBe(200);
+      return pushes.sent.findLast((push) => push.idempotencyKey === `review-result-${id}-approved`)?.body;
+    };
+    expect(await ownerApproves(await suggest("Owner Bank"), "Thanks for this")).toBe("“Thanks for this” · the spot's owner");
+
+    expect((await call(`/v1/me/blocks/${owner.userId}`, { method: "PUT", headers: rider.bearer })).status).toBe(200);
+    expect(await ownerApproves(await suggest("Owner Bank II"), "Not for you")).toBe("The spot's owner approved it");
   });
 
   test("without a note, or with a blank one, the push says who approved it", async () => {

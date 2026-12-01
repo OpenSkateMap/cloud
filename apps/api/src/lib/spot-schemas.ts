@@ -1,8 +1,18 @@
 import { z } from "@hono/zod-openapi";
-import { CITY_LANGUAGES, SPOT_CHECK_ANSWERS, SPOT_CONDITIONS, SPOT_KINDS, SPOT_REMOVAL_REASONS, SPOT_VISIBILITIES, VIDEO_PROVIDERS } from "@openskatemap/db/schema";
+import {
+  CITY_LANGUAGES,
+  SPOT_CHECK_ANSWERS,
+  SPOT_CONDITIONS,
+  SPOT_KINDS,
+  SPOT_REMOVAL_REASONS,
+  SPOT_VISIBILITIES,
+  SUBMISSION_STATUSES,
+  VIDEO_PROVIDERS,
+} from "@openskatemap/db/schema";
 
 export const SpotKindSchema = z.enum(SPOT_KINDS).openapi("SpotKind");
 export const SpotConditionSchema = z.enum(SPOT_CONDITIONS).openapi("SpotCondition");
+export const SubmissionStatusSchema = z.enum(SUBMISSION_STATUSES).openapi("SubmissionStatus");
 export const SpotVisibilitySchema = z
   .enum(SPOT_VISIBILITIES)
   .openapi("SpotVisibility", { description: "public: on the map. private: only in collections, seen by their people" });
@@ -203,6 +213,9 @@ export const SpotCheckSchema = z
     editId: z.string().nullable().openapi({
       description:
         "For knobbed or gone: the edit it sent to curators (a submission in your history). Null when it only confirms, the spot already says so, or another report is waiting",
+    }),
+    editStatus: SubmissionStatusSchema.nullable().optional().openapi({
+      description: "That edit's status: approved when it applied at once (an admin's), pending while curators decide; null without one",
     }),
   })
   .openapi("SpotCheck");

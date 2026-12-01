@@ -1,14 +1,12 @@
 import type { Database } from "@openskatemap/db";
 import { reviewEvent, SPOT_EDIT_FIELDS, spot, spotCheck, spotVideo, submission } from "@openskatemap/db/schema";
-import { and, arrayOverlaps, asc, count, eq, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, arrayOverlaps, asc, count, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { cappedPerSpot, countedFactEdits, type Earned, levelFor, pointsFor, RULES, streakOf, weekOfDate } from "../lib/contribution-rules.ts";
 import type { ContributorStats } from "../lib/contributor-schemas.ts";
 import { decisionOnOthers } from "./review.ts";
 import { isPrivateSubmission } from "./submissions.ts";
-import { paidCheckIds } from "./spot-checks.ts";
+import { paidCheckIds, stillPays } from "./spot-checks.ts";
 
-/** SQL, beside a spot: what was added to it still pays (on the map, or taken down for being gone rather than for a rule). */
-const stillPays = and(eq(spot.visibility, "public"), or(eq(spot.status, "published"), inArray(spot.removalReason, [...RULES.keepsPoints])));
 const factFields = SPOT_EDIT_FIELDS.filter((field) => field !== "photos");
 
 export async function contributorStats(db: Database, userId: string, timeZone: string): Promise<ContributorStats> {
@@ -63,7 +61,7 @@ export async function earnedBy(db: Database, userId: string): Promise<Earned> {
     firstPhotoSpots: bonus?.spots ?? 0,
     videos: cappedPerSpot(videos, RULES.points.videosPerSpot),
     factEdits: countedFactEdits(approved.filter((row) => row.kind === "edit_spot" && row.changesFacts)),
-    checks: (await paidCheckIds(db, userId, stillPays)).size,
+    checks: (await paidCheckIds(db, userId)).size,
   };
 }
 

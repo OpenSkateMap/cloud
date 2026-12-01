@@ -10,7 +10,8 @@ type Schema = {
 };
 type Spec = { components: { schemas: Record<string, Schema> } };
 
-const spec = async (path: string): Promise<Spec> => Bun.file(new URL(path, import.meta.url)).json();
+// A cast, not validation: both files are specs this repo generated.
+const spec = async (path: string) => JSON.parse(await Bun.file(new URL(path, import.meta.url)).text()) as Spec;
 
 /** Paths of properties `now` requires that `before` didn't have: an app built from `before` can't decode their absence. */
 function newlyRequired(before: Schema, now: Schema, path: string): string[] {

@@ -367,18 +367,23 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 ## Spot checks
 
 - **"Still skateable?" and "I was here"** (`spot_check`, `POST /v1/spots/{spotId}/checks`, `src/services/spot-checks.ts`):
-  one check per rider, spot and UTC day (`day`, unique with both); sending again that day replaces it under the same id.
+  one check per rider, spot and UTC day (`day`, unique with both); sending again that day replaces it under the same id
+  (a resend with the same answer and `at_spot` keeps its `created_at`, so it never jumps ahead for pay).
   Published public spots only (404). `skateable` and `visited` confirm at once: spot details carry `lastCheckedAt` and
   `checksLast30Days` (confirmations only). A check never touches the spot row, so it never moves the version or reaches the sync.
 - **knobbed and gone go to curators**: the first such report while no condition edit of the spot is waiting becomes an
   ordinary edit by the reporter (`saveSpotEdit`, proposing `knobbed` or `demolished`) under the check's id, so a repeat that
   day lands on the same edit; the queue, pushes and decisions are the edit pipeline's. An admin's applies at once
-  (`approvedByAdmin`, as their edits do). A report the spot already says sends nothing.
+  (`approvedByAdmin`, as their edits do); the answer's `editId` and `editStatus` say which. A report the spot already says
+  sends nothing. The check and its edit are one transaction under the spot's `spot-condition` advisory lock (`lockFor`,
+  `src/lib/advisory-lock.ts`), which `saveSpotEdit` also takes for any edit changing the condition, so concurrent reports
+  never queue two. Taking a report back the same day (knobbed, then skateable) keeps the edit for curators to decide.
 - **At the spot** (`at_spot`, decided when the check is saved, `RULES.atSpot`): within 150 m of the spot with a reported
   `accuracy` of at most 100 m. Only those count for the streak, and only confirmations there are paid (`paidChecks`: one per
   spot per UTC week, five a UTC day); the answer says `atSpot` and `counted`. A check without a location is kept, never paid
   or counted. **The location is never stored**: it decides `at_spot` at write time and only `at_spot` and `accuracy` are
-  kept. Checks cascade away with the account.
+  kept. Checks cascade away with the account. `at_spot` is self-reported (the phone sends the location); gate nothing but
+  points on it.
 
 ## Points, levels and streaks
 

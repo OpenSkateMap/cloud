@@ -1,6 +1,16 @@
 import { z } from "@hono/zod-openapi";
-import { REJECT_REASONS, REVIEW_NOTE_MAX, SPOT_EDIT_FIELDS, SUBMISSION_KINDS, SUBMISSION_STATUSES } from "@openskatemap/db/schema";
-import { CityNameSchema, IdSchema, NearbySpotSchema, ReviewerRoleSchema, SpotConditionSchema, SpotKindSchema, SpotPhotoClipSchema, SpotRemovalSchema } from "./spot-schemas.ts";
+import { REJECT_REASONS, REVIEW_NOTE_MAX, SPOT_EDIT_FIELDS, SUBMISSION_KINDS } from "@openskatemap/db/schema";
+import {
+  CityNameSchema,
+  IdSchema,
+  NearbySpotSchema,
+  ReviewerRoleSchema,
+  SpotConditionSchema,
+  SpotKindSchema,
+  SpotPhotoClipSchema,
+  SpotRemovalSchema,
+  SubmissionStatusSchema,
+} from "./spot-schemas.ts";
 import { VideoReviewCardSchema } from "./video-schemas.ts";
 
 const latitude = z.number().min(-90).max(90);
@@ -149,7 +159,7 @@ export const SubmissionSchema = z
   .object({
     id: z.string(),
     kind: z.enum(SUBMISSION_KINDS),
-    status: z.enum(SUBMISSION_STATUSES).openapi("SubmissionStatus"),
+    status: SubmissionStatusSchema,
     title: z.string(),
     description: z.string(),
     spotKind: SpotKindSchema,

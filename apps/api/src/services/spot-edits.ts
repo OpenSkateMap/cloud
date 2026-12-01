@@ -4,6 +4,7 @@ import { clipUpload, reviewEvent, SPOT_CONDITIONS, SPOT_EDIT_FIELDS, SPOT_KINDS,
 import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgInsertValue } from "drizzle-orm/pg-core";
 import type { AppError } from "../lib/errors.ts";
+import { lockFor } from "../lib/advisory-lock.ts";
 import { type Attempt, err, ok, type Result, safeTry } from "../lib/result.ts";
 import { draftClipIds, type SpotEditDraft, type SpotEdits, type Submission } from "../lib/submission-schemas.ts";
 import { requireClips } from "./clips.ts";
@@ -168,6 +169,8 @@ export async function saveSpotEdit(db: Database, submitterId: string, id: string
   }
   const fields = { ...stored, note: draft.note, spotId: draft.spotId, changedFields, basePhotoIds, collectionId: null };
   const written = await inTransaction(db, (tx) => safeTry(async function* (): Attempt<void, AppError> {
+    // Spot checks look for a waiting condition edit under this lock before sending their own.
+    if (changedFields.includes("condition")) await lockFor(tx, "spot-condition", draft.spotId);
     await tx.insert(submission).values({ id, kind: "edit_spot", submittedBy: submitterId, ...fields }).onConflictDoNothing();
     const [row] = await tx
       .select({ submittedBy: submission.submittedBy, status: submission.status, kind: submission.kind })

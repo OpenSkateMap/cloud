@@ -50,7 +50,9 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
     expect(await details(spotId)).toMatchObject({ lastCheckedAt: null, checksLast30Days: 0 });
 
     const first = await checked(spotId, rider, { answer: "skateable", latitude: 41.3801, longitude: 2.1402, accuracy: 12 });
-    expect(first).toMatchObject({ spotId, answer: "skateable", atSpot: true, counted: true, editId: null });
+    expect(first).toMatchObject({ spotId, answer: "skateable", atSpot: true, counted: true, editId: null, editStatus: null });
+    const resent = await checked(spotId, rider, { answer: "skateable", latitude: 41.3801, longitude: 2.1402, accuracy: 20 });
+    expect([resent.id, resent.createdAt, resent.counted]).toEqual([first.id, first.createdAt, true]);
     const again = await checked(spotId, rider, { answer: "visited" });
     expect([again.id, again.answer, again.atSpot, again.counted]).toEqual([first.id, "visited", false, false]);
     expect(await db.$count(spotCheck, eq(spotCheck.spotId, spotId))).toBe(1);
@@ -65,7 +67,7 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
     const spotId = await newSpot();
     const before = await versionOf(spotId);
     const report = await checked(spotId, rider, { answer: "knobbed" });
-    expect(report.editId).toBe(report.id);
+    expect([report.editId, report.editStatus]).toEqual([report.id, "pending"]);
     const [edit] = await db.select().from(submission).where(eq(submission.id, report.editId!));
     expect(edit).toMatchObject({ kind: "edit_spot", status: "pending", submittedBy: rider.userId, spotId, condition: "knobbed", changedFields: ["condition"] });
     expect(await versionOf(spotId)).toEqual(before);
@@ -111,12 +113,58 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
     try {
       const spotId = await newSpot();
       const report = await checked(spotId, admin, { answer: "gone" });
+      expect([report.editId, report.editStatus]).toEqual([report.id, "approved"]);
       const [edit] = await db.select({ status: submission.status, reviewedBy: submission.reviewedBy }).from(submission).where(eq(submission.id, report.editId!));
       expect(edit).toEqual({ status: "approved", reviewedBy: admin.userId });
       expect((await versionOf(spotId)).condition).toBe("demolished");
     } finally {
       await db.delete(submission).where(eq(submission.submittedBy, admin.userId));
       await db.delete(user).where(eq(user.id, admin.userId));
+    }
+  });
+
+  test("taking back a report the same day keeps the edit for curators", async () => {
+    const spotId = await newSpot();
+    const report = await checked(spotId, rider, { answer: "knobbed" });
+    const corrected = await checked(spotId, rider, { answer: "skateable" });
+    expect([corrected.id, corrected.editId]).toEqual([report.id, null]);
+    expect((await db.select({ status: submission.status }).from(submission).where(eq(submission.id, report.editId!)))[0]?.status).toBe("pending");
+  });
+
+  test("reports sent at the same moment make one condition edit", async () => {
+    const riders = [rider, other, await createRider(db, "Third Checker")];
+    try {
+      for (let round = 0; round < 3; round += 1) {
+        const spotId = await newSpot();
+        const answers = await Promise.all(riders.map((who) => check(spotId, who, { answer: "knobbed" })));
+        expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200]);
+        expect(await db.$count(submission, eq(submission.spotId, spotId))).toBe(1);
+      }
+    } finally {
+      await db.delete(user).where(eq(user.id, riders[2]!.userId));
+    }
+  });
+
+  test("at the spot means a fix of 100 m or better within 150 m of it", async () => {
+    const at = async (latitude: number, accuracy: number) => (await checked(await newSpot(), other, { answer: "visited", latitude, longitude: 2.14, accuracy })).atSpot;
+    expect(await at(41.38, 100)).toBe(true);
+    expect(await at(41.38, 100.5)).toBe(false);
+    // A thousandth of a degree of latitude is about 111 m here.
+    expect(await at(41.38126, 10)).toBe(true);
+    expect(await at(41.38144, 10)).toBe(false);
+  });
+
+  test("checks of a spot taken down for a rule no longer use up the day's paid checks", async () => {
+    const payer = await createRider(db, "Payer");
+    try {
+      for (let paid = 0; paid < 5; paid += 1) {
+        const takenDown = await newSpot({ status: "removed", removalReason: "duplicate", removedAt: new Date() });
+        await db.insert(spotCheck).values({ spotId: takenDown, userId: payer.userId, answer: "visited", accuracy: 5, atSpot: true });
+      }
+      const sixth = await checked(await newSpot(), payer, { answer: "visited", latitude: 41.38, longitude: 2.14, accuracy: 5 });
+      expect([sixth.atSpot, sixth.counted]).toEqual([true, true]);
+    } finally {
+      await db.delete(user).where(eq(user.id, payer.userId));
     }
   });
 

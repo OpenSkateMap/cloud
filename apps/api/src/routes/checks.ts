@@ -28,9 +28,8 @@ export const checks = createRouter().openapi(saveSpotCheckRoute, async (c) => {
   const saved = await saveSpotCheck(c.var.database.db, c.var.user.id, c.req.valid("param").spotId, c.req.valid("json"));
   if (saved.isErr()) return respondError(c, saved.error);
   const { check, edit } = saved.value;
-  if (edit) {
-    const sent = (await approvedByAdmin(c.var.database.db, c.var.user, edit)) ?? edit;
-    await notifyAfter(c, (db) => reviewQueueNotice(db, sent, c.var.user.id));
-  }
-  return c.json(success(check), 200);
+  if (!edit) return c.json(success(check), 200);
+  const sent = (await approvedByAdmin(c.var.database.db, c.var.user, edit)) ?? edit;
+  await notifyAfter(c, (db) => reviewQueueNotice(db, sent, c.var.user.id));
+  return c.json(success({ ...check, editStatus: sent.status }), 200);
 });

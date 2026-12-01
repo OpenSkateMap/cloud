@@ -2425,6 +2425,19 @@
               "null"
             ],
             "description": "For knobbed or gone: the edit it sent to curators (a submission in your history). Null when it only confirms, the spot already says so, or another report is waiting"
+          },
+          "editStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              null
+            ],
+            "description": "That edit's status: approved when it applied at once (an admin's), pending while curators decide; null without one"
           }
         },
         "required": [

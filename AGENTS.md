@@ -414,7 +414,10 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   it locks at send, and only a spam rejection voids it, `RULES.spam`: `not_a_spot`, `not_skating`, `inappropriate`),
   made a check at the spot, or decided someone else's change (their `review_event`). A missed week spends a banked rest
   week (one per 4 in a row, at most 2), which keeps the run without adding to it (`streakOf`). Sends can't be withdrawn
-  yet; one that's deleted later voids its week by itself.
+  yet; one that's deleted later voids its week by itself. The stats' `weeks` spell out the last 8 (`RULES.streak.weeksShown`),
+  oldest first, each `{ start, state }`: its Monday in the zone and `counted`, `rest` (a banked rest week covered it),
+  `missed` or, for this week until something counts, `open`. The same walk in `streakOf` decides them and the numbers, so
+  the strip always agrees with `streakWeeks` and `restWeeks`; never compute either elsewhere.
 - `typicalReviewHours` is everyone's median from sending to someone else's decision over 90 days, null under 5
   decisions; the route shares it through `sharedAnswer` for an hour per data centre.
 

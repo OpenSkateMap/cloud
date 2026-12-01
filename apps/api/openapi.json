@@ -434,6 +434,13 @@
             "minimum": 0,
             "description": "Rest weeks banked now: one for every 4 weeks in a row, at most 2; a missed week spends one by itself"
           },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsWeek"
+            },
+            "description": "The last 8 weeks, oldest first, this week last, by the same rules as `streakWeeks` and `restWeeks`"
+          },
           "typicalReviewHours": {
             "type": [
               "number",
@@ -455,6 +462,34 @@
           "restWeeks",
           "typicalReviewHours"
         ]
+      },
+      "StatsWeek": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "The week's Monday in `timeZone`",
+            "example": "2026-11-23"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StatsWeekState"
+          }
+        },
+        "required": [
+          "start",
+          "state"
+        ]
+      },
+      "StatsWeekState": {
+        "type": "string",
+        "enum": [
+          "counted",
+          "rest",
+          "missed",
+          "open"
+        ],
+        "description": "counted: something sent, checked at a spot or decided; rest: missed, but a banked rest week kept the run; missed: neither; open: this week, nothing yet (it turns counted once something is sent)"
       },
       "ApplyToCurateResponse": {
         "type": "object",

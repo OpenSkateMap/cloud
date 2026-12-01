@@ -20,7 +20,8 @@ export const RULES = {
   },
   /** Then one more level every `stepAfter` past the last threshold. */
   levels: { thresholds: [0, 50, 150, 300, 600, 1000, 1500, 2500, 4000, 6000], stepAfter: 2000 },
-  streak: { restWeekEvery: 4, maxRestWeeks: 2 },
+  /** `weeksShown`: how many weeks, this one last, the stats spell out. */
+  streak: { restWeekEvery: 4, maxRestWeeks: 2, weeksShown: 8 },
   /** A check made within this distance of the spot, with a fix at least this accurate, was made at the spot. */
   atSpot: { meters: 150, accuracyMeters: 100 },
   curators: {
@@ -50,6 +51,8 @@ const dayNumber = (date: Date) => Math.floor(date.getTime() / DAY_MS);
 /** Monday-based week number: 1970-01-01 was a Thursday. */
 export const weekNumber = (day: number) => Math.floor((day + 3) / 7);
 export const weekOfDate = (date: string) => weekNumber(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
+/** The Monday a week number starts on, as YYYY-MM-DD. */
+export const weekStart = (week: number) => new Date((week * 7 - 3) * DAY_MS).toISOString().slice(0, 10);
 
 export interface Earned {
   readonly newSpots: number;
@@ -127,26 +130,34 @@ export function levelFor(points: number): Level {
   return { level: index + 1, levelPoints: thresholds[index] ?? 0, nextLevelPoints: thresholds[index + 1] ?? last };
 }
 
+/** counted: something sent; rest: missed but covered by a banked rest week; missed: nothing, nothing banked; open: this week, nothing yet. */
+export type WeekState = "counted" | "rest" | "missed" | "open";
+
 export interface Streak {
   readonly streakWeeks: number;
   readonly bestStreakWeeks: number;
   readonly totalWeeks: number;
   readonly thisWeekCounted: boolean;
   readonly restWeeks: number;
+  /** The last `RULES.streak.weeksShown` weeks, oldest first, this one last. */
+  readonly weeks: { start: string; state: WeekState }[];
 }
 
 /**
  * Weeks are week numbers. A missed week spends a banked rest week, which keeps the run without adding to it; one is
- * banked for every few counted weeks in a row. This week is still open, so missing it so far breaks nothing.
+ * banked for every few counted weeks in a row. This week is still open, so missing it so far breaks nothing. One walk
+ * decides every number and every week's state, so they always agree.
  */
 export function streakOf(countedWeeks: readonly number[], thisWeek: number): Streak {
   const counted = new Set(countedWeeks.filter((week) => week <= thisWeek));
-  const { restWeekEvery, maxRestWeeks } = RULES.streak;
+  const { restWeekEvery, maxRestWeeks, weeksShown } = RULES.streak;
+  const states = new Map<number, WeekState>();
   let run = 0;
   let best = 0;
   let inARow = 0;
   let rest = 0;
-  const count = () => {
+  const count = (week: number) => {
+    states.set(week, "counted");
     run += 1;
     inARow += 1;
     best = Math.max(best, run);
@@ -154,8 +165,9 @@ export function streakOf(countedWeeks: readonly number[], thisWeek: number): Str
   };
   for (let week = Math.min(...counted); week < thisWeek; week += 1) {
     if (counted.has(week)) {
-      count();
+      count(week);
     } else if (rest > 0) {
+      states.set(week, "rest");
       rest -= 1;
       inARow = 0;
     } else {
@@ -163,6 +175,11 @@ export function streakOf(countedWeeks: readonly number[], thisWeek: number): Str
       inARow = 0;
     }
   }
-  if (counted.has(thisWeek)) count();
-  return { streakWeeks: run, bestStreakWeeks: best, totalWeeks: counted.size, thisWeekCounted: counted.has(thisWeek), restWeeks: rest };
+  if (counted.has(thisWeek)) count(thisWeek);
+  else states.set(thisWeek, "open");
+  const weeks = Array.from({ length: weeksShown }, (_, index) => {
+    const week = thisWeek - weeksShown + 1 + index;
+    return { start: weekStart(week), state: states.get(week) ?? "missed" };
+  });
+  return { streakWeeks: run, bestStreakWeeks: best, totalWeeks: counted.size, thisWeekCounted: counted.has(thisWeek), restWeeks: rest, weeks };
 }

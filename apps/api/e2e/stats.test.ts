@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { inArray, sql } from "drizzle-orm";
-import { weekOfDate } from "../src/lib/contribution-rules.ts";
+import { weekOfDate, weekStart } from "../src/lib/contribution-rules.ts";
 import { ContributorStatsSchema } from "../src/lib/contributor-schemas.ts";
 import { activityWeeks, earnedBy, typicalReviewHours } from "../src/services/stats.ts";
 import { call, createRider, e2eUrl, read } from "./support.ts";
@@ -180,12 +180,31 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
     const traveller = await createRider(db, "Traveller");
     try {
       await approved(traveller, await newSpot(), { status: "pending", reviewedBy: null, reviewedAt: null, spotId: null });
-      for (const zone of ["Pacific%2FKiritimati", "Pacific%2FPago_Pago"]) {
-        expect(await read(ContributorStatsSchema, `/v1/me/stats?timeZone=${zone}`, { headers: traveller.bearer })).toMatchObject({ thisWeekCounted: true, streakWeeks: 1 });
+      for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+        const stats = await read(ContributorStatsSchema, `/v1/me/stats?timeZone=${encodeURIComponent(zone)}`, { headers: traveller.bearer });
+        expect(stats).toMatchObject({ thisWeekCounted: true, streakWeeks: 1 });
+        const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
+        expect(stats.weeks?.at(-1)).toEqual({ start: weekStart(weekOfDate(today)), state: "counted" });
+        expect(stats.weeks?.slice(0, -1).every((week) => week.state === "missed")).toBe(true);
       }
     } finally {
       await db.delete(submission).where(inArray(submission.submittedBy, [traveller.userId]));
       await db.delete(user).where(inArray(user.id, [traveller.userId]));
+    }
+  });
+
+  test("the last eight weeks say counted, rest, missed or open, as the streak counts them", async () => {
+    const regular = await createRider(db, "Regular");
+    try {
+      for (const weeksAgo of [7, 6, 5, 4, 2]) {
+        await approved(regular, await newSpot(), { status: "pending", reviewedBy: null, reviewedAt: null, spotId: null, createdAt: daysAgo(7 * weeksAgo) });
+      }
+      const stats = await read(ContributorStatsSchema, "/v1/me/stats", { headers: regular.bearer });
+      expect(stats.weeks?.map((week) => week.state)).toEqual(["counted", "counted", "counted", "counted", "rest", "counted", "missed", "open"]);
+      expect(stats).toMatchObject({ streakWeeks: 0, restWeeks: 0, bestStreakWeeks: 5, thisWeekCounted: false });
+    } finally {
+      await db.delete(submission).where(inArray(submission.submittedBy, [regular.userId]));
+      await db.delete(user).where(inArray(user.id, [regular.userId]));
     }
   });
 

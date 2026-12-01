@@ -4,6 +4,16 @@ import { IdSchema } from "./spot-schemas.ts";
 
 const count = z.int().min(0);
 
+export const StatsWeekSchema = z
+  .object({
+    start: z.iso.date().openapi({ description: "The week's Monday in `timeZone`", example: "2026-11-23" }),
+    state: z.enum(["counted", "rest", "missed", "open"]).openapi("StatsWeekState", {
+      description:
+        "counted: something sent, checked at a spot or decided; rest: missed, but a banked rest week kept the run; missed: neither; open: this week, nothing yet (it turns counted once something is sent)",
+    }),
+  })
+  .openapi("StatsWeek");
+
 export const ContributorStatsSchema = z
   .object({
     points: count.openapi({ description: "Earned only by what curators put on the map (and checks made at spots); taken back if a spot comes down for breaking a rule" }),
@@ -15,6 +25,9 @@ export const ContributorStatsSchema = z
     totalWeeks: count.openapi({ description: "Every week that ever counted" }),
     thisWeekCounted: z.boolean().openapi({ description: "Something sent this week (Monday to Sunday in `timeZone`)" }),
     restWeeks: count.openapi({ description: "Rest weeks banked now: one for every 4 weeks in a row, at most 2; a missed week spends one by itself" }),
+    weeks: z.array(StatsWeekSchema).optional().openapi({
+      description: "The last 8 weeks, oldest first, this week last, by the same rules as `streakWeeks` and `restWeeks`",
+    }),
     typicalReviewHours: z.number().min(0).nullable().openapi({ description: "Median hours from sending to a curator's decision over the last 90 days, everyone's; null with too few decisions" }),
   })
   .openapi("ContributorStats");

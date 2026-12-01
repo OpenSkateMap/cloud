@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cappedPerSpot, countedFactEdits, levelFor, paidChecks, pointsFor, streakOf, weekOfDate } from "../src/lib/contribution-rules.ts";
+import { cappedPerSpot, countedFactEdits, levelFor, paidChecks, pointsFor, streakOf, weekOfDate, weekStart } from "../src/lib/contribution-rules.ts";
 
 const at = (iso: string) => new Date(iso);
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
@@ -59,7 +59,7 @@ describe("levels", () => {
 
 describe("weekly streak", () => {
   test("nothing yet", () => {
-    expect(streakOf([], 100)).toEqual({ streakWeeks: 0, bestStreakWeeks: 0, totalWeeks: 0, thisWeekCounted: false, restWeeks: 0 });
+    expect(streakOf([], 100)).toMatchObject({ streakWeeks: 0, bestStreakWeeks: 0, totalWeeks: 0, thisWeekCounted: false, restWeeks: 0 });
   });
 
   test("this week still open: the run ends last week, and counting this week adds it", () => {
@@ -72,7 +72,7 @@ describe("weekly streak", () => {
   });
 
   test("a missed week spends a rest week: the run goes on without counting it", () => {
-    expect(streakOf([90, 91, 92, 93, 95, 96, 97, 98, 99], 100)).toEqual({ streakWeeks: 9, bestStreakWeeks: 9, totalWeeks: 9, thisWeekCounted: false, restWeeks: 1 });
+    expect(streakOf([90, 91, 92, 93, 95, 96, 97, 98, 99], 100)).toMatchObject({ streakWeeks: 9, bestStreakWeeks: 9, totalWeeks: 9, thisWeekCounted: false, restWeeks: 1 });
     expect(streakOf([94, 95, 96, 97], 99)).toMatchObject({ streakWeeks: 4, restWeeks: 0 });
   });
 
@@ -84,11 +84,58 @@ describe("weekly streak", () => {
   test("two banked rest weeks cover two misses; a third breaks the run, which best and total remember", () => {
     const eight = range(80, 87);
     expect(streakOf([...eight, 90], 91)).toMatchObject({ streakWeeks: 9, restWeeks: 0 });
-    expect(streakOf([...eight, 91], 92)).toEqual({ streakWeeks: 1, bestStreakWeeks: 8, totalWeeks: 9, thisWeekCounted: false, restWeeks: 0 });
+    expect(streakOf([...eight, 91], 92)).toMatchObject({ streakWeeks: 1, bestStreakWeeks: 8, totalWeeks: 9, thisWeekCounted: false, restWeeks: 0 });
   });
 
   test("weeks after this one are ignored", () => {
     expect(streakOf([99, 100, 105], 100)).toMatchObject({ streakWeeks: 2, totalWeeks: 2 });
+  });
+
+  const states = (counted: number[], thisWeek: number) => streakOf(counted, thisWeek).weeks.map((week) => week.state).join(" ");
+
+  test("the last eight weeks, oldest first, each starting on its Monday", () => {
+    const thisWeek = weekOfDate("2026-11-30");
+    const { weeks } = streakOf([thisWeek - 1], thisWeek);
+    expect(weeks.map((week) => week.start)).toEqual(["2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]);
+    expect(weeks.at(-1)?.state).toBe("open");
+    expect(streakOf([thisWeek], thisWeek).weeks.at(-1)?.state).toBe("counted");
+    expect(weekStart(weekOfDate("2027-01-04"))).toBe("2027-01-04");
+  });
+
+  test("week states: nothing yet, and a missed week before any rest is banked", () => {
+    expect(states([], 100)).toBe("missed missed missed missed missed missed missed open");
+    expect(states([95, 97, 98], 100)).toBe("missed missed counted missed counted counted missed open");
+    expect(streakOf([95, 97, 98], 100)).toMatchObject({ streakWeeks: 0, restWeeks: 0 });
+  });
+
+  test("week states: a banked rest week spent on a miss keeps the run", () => {
+    expect(states([92, 93, 94, 95, 97, 98], 99)).toBe("counted counted counted counted rest counted counted open");
+    expect(streakOf([92, 93, 94, 95, 97, 98], 99)).toMatchObject({ streakWeeks: 6, restWeeks: 0 });
+  });
+
+  test("week states: the bank holds two at most, so a third miss in a row breaks the run", () => {
+    const twelve = range(80, 91);
+    expect(streakOf(twelve, 92)).toMatchObject({ restWeeks: 2 });
+    expect(states(twelve, 95)).toBe("counted counted counted counted rest rest missed open");
+    expect(streakOf(twelve, 95)).toMatchObject({ streakWeeks: 0, restWeeks: 0, bestStreakWeeks: 12 });
+    expect(states([...twelve, 94], 95)).toBe("counted counted counted counted rest rest counted open");
+    expect(streakOf([...twelve, 94], 95)).toMatchObject({ streakWeeks: 13 });
+  });
+
+  test("the states agree with the run: counted weeks back from the last missed one are the streak", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    for (let trial = 0; trial < 500; trial += 1) {
+      const thisWeek = 100;
+      const counted = range(85, 100).filter(() => random() < 0.6);
+      const { weeks, streakWeeks, thisWeekCounted } = streakOf(counted, thisWeek);
+      const lastMissed = weeks.findLastIndex((week) => week.state === "missed");
+      const run = weeks.slice(lastMissed + 1).filter((week) => week.state === "counted").length;
+      if (lastMissed >= 0) expect(run).toBe(streakWeeks);
+      else expect(run).toBeLessThanOrEqual(streakWeeks);
+      expect(weeks.at(-1)?.state).toBe(thisWeekCounted ? "counted" : "open");
+      expect(weeks.filter((week) => week.state === "counted").length).toBe(counted.filter((week) => week > thisWeek - 8).length);
+    }
   });
 
   test("Mondays a week apart are consecutive week numbers, across a clock change and a year end", () => {

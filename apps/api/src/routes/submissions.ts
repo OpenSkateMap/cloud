@@ -51,7 +51,7 @@ const getMySubmissionsRoute = authedRoute({
   tags: ["contribute"],
   summary: "Your submissions and videos, and what curators decided",
   description:
-    "Newest first, at most 200 of each. A decided submission whose spot an admin took down is left out. `videos` are the YouTube and Instagram links you sent, with their status, reject reason and the approving curator's note; an older server leaves it out.",
+    "Newest first, at most 200 of each. A submission whose spot an admin took down stays, with `removal` saying why. `videos` are the YouTube and Instagram links you sent, with their status, reject reason and the approving curator's note; an older server leaves it out.",
   responses: answers(
     z.object({
       submissions: z.array(SubmissionSchema),

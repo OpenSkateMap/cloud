@@ -47,7 +47,7 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
   test("a confirmation applies at once, never moves the spot's version, and a repeat that day replaces it", async () => {
     const spotId = await newSpot();
     const before = await versionOf(spotId);
-    expect(await details(spotId)).toMatchObject({ lastCheckedAt: null, checksLast30Days: 0 });
+    expect(await details(spotId)).toMatchObject({ lastCheckedAt: null, checksLast30Days: 0, myLastCheckedAt: null });
 
     const first = await checked(spotId, rider, { answer: "skateable", latitude: 41.3801, longitude: 2.1402, accuracy: 12 });
     expect(first).toMatchObject({ spotId, answer: "skateable", atSpot: true, counted: true, editId: null, editStatus: null });
@@ -61,6 +61,7 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
     const shown = await details(spotId);
     expect(shown.checksLast30Days).toBe(1);
     expect(shown.lastCheckedAt).toBe(again.createdAt);
+    expect(shown.myLastCheckedAt).toBe(again.createdAt);
   });
 
   test("knobbed becomes the reporter's pending condition edit, once; the spot stays as it is until a curator decides", async () => {
@@ -83,7 +84,9 @@ describe.skipIf(!e2eUrl)("spot checks (database)", () => {
     const second = await checked(spotId, other, { answer: "knobbed" });
     expect(second.editId).toBeNull();
     expect(await db.$count(submission, eq(submission.spotId, spotId))).toBe(1);
-    expect(await details(spotId)).toMatchObject({ lastCheckedAt: null, checksLast30Days: 0 });
+    expect(await details(spotId)).toMatchObject({ lastCheckedAt: null, checksLast30Days: 0, myLastCheckedAt: repeat.createdAt });
+    const theirs = (await read(SpotDetailsSchema, `/v1/spots?ids=${spotId}`, { headers: other.bearer })).spots[0]!;
+    expect(theirs.myLastCheckedAt).toBe(second.createdAt);
   });
 
   test("the server decides whether a check was made at the spot; only confirmations there are paid, five a day", async () => {

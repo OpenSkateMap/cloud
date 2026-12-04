@@ -99,7 +99,7 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
   const photosBySpot = Map.groupBy(photos, (photo) => photo.spotId);
   const videosBySpot = await approvedVideos(db, viewerId, rows.map((row) => row.id));
   const votesBySpot = await voteTotals(db, viewerId, rows.map((row) => row.id));
-  const checksBySpot = await checkSummaries(db, rows.map((row) => row.id));
+  const checksBySpot = await checkSummaries(db, viewerId, rows.map((row) => row.id));
   const found = new Set(rows.map((row) => row.id));
   return {
     spots: rows.map(({ location, createdAt, addedBy, addedByBlocked, ...row }) => ({

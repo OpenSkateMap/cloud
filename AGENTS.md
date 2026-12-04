@@ -384,7 +384,9 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   one check per rider, spot and UTC day (`day`, unique with both); sending again that day replaces it under the same id
   (a resend with the same answer and `at_spot` keeps its `created_at`, so it never jumps ahead for pay).
   Published public spots only (404). `skateable` and `visited` confirm at once: spot details carry `lastCheckedAt` and
-  `checksLast30Days` (confirmations only). A check never touches the spot row, so it never moves the version or reaches the sync.
+  `checksLast30Days` (confirmations only), plus `myLastCheckedAt`, the viewer's own last check of it whatever the answer, so
+  the app's "checked in the last 7 days" rule and its first-check step survive a reinstall or another phone. A check never
+  touches the spot row, so it never moves the version or reaches the sync.
 - **knobbed and gone go to curators**: the first such report while no condition edit of the spot is waiting becomes an
   ordinary edit by the reporter (`saveSpotEdit`, proposing `knobbed` or `demolished`) under the check's id, so a repeat that
   day lands on the same edit; the queue, pushes and decisions are the edit pipeline's. An admin's applies at once
@@ -421,6 +423,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   oldest first, each `{ start, state }`: its Monday in the zone and `counted`, `rest` (a banked rest week covered it),
   `missed` or, for this week until something counts, `open`. The same walk in `streakOf` decides them and the numbers, so
   the strip always agrees with `streakWeeks` and `restWeeks`; never compute either elsewhere.
+- `checksSent` counts every spot check the person sent (any answer, at the spot or not), for the app's first-check step.
 - `typicalReviewHours` is everyone's median from sending to someone else's decision over 90 days, null under 5
   decisions; the route shares it through `sharedAnswer` for an hour per data centre.
 

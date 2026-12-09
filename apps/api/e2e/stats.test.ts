@@ -161,6 +161,7 @@ describe.skipIf(!e2eUrl)("points, levels and streaks (database)", () => {
     const stats = await read(ContributorStatsSchema, "/v1/me/stats?timeZone=America%2FLos_Angeles", { headers: weekly.bearer });
     expect(stats.totalWeeks).toBeGreaterThanOrEqual(4);
     expect(stats.bestStreakWeeks).toBeGreaterThanOrEqual(1);
+    expect(stats.checksSent).toBe(2);
   });
 
   test("a Sunday evening send in Los Angeles counts for that week, though it's Monday in UTC", async () => {

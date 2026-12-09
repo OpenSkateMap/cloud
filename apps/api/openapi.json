@@ -434,6 +434,11 @@
             "minimum": 0,
             "description": "Rest weeks banked now: one for every 4 weeks in a row, at most 2; a missed week spends one by itself"
           },
+          "checksSent": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Every spot check you've sent, whatever you answered and wherever you were"
+          },
           "weeks": {
             "type": "array",
             "items": {
@@ -994,6 +999,14 @@
             "type": "integer",
             "minimum": 0,
             "description": "How many confirmations (still skateable, or was here) it had in the last 30 days"
+          },
+          "myLastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When you last checked it, whatever you answered; null if you never have"
           },
           "createdAt": {
             "type": "string",

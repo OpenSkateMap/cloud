@@ -171,6 +171,7 @@ export const SpotDetailSchema = z
     votes: SpotVotesSchema,
     lastCheckedAt: z.iso.datetime().nullable().optional().openapi({ description: "When someone last confirmed it (still skateable, or was here); null if nobody has" }),
     checksLast30Days: z.int().min(0).optional().openapi({ description: "How many confirmations (still skateable, or was here) it had in the last 30 days" }),
+    myLastCheckedAt: z.iso.datetime().nullable().optional().openapi({ description: "When you last checked it, whatever you answered; null if you never have" }),
     createdAt: z.iso.datetime(),
   })
   .openapi("SpotDetail");

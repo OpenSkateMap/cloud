@@ -98,20 +98,28 @@ const otherReportWaiting = async (db: Database, spotId: string, checkId: string)
     ),
   )) > 0;
 
-export type CheckSummary = { lastCheckedAt: string | null; checksLast30Days: number };
+export type CheckSummary = { lastCheckedAt: string | null; checksLast30Days: number; myLastCheckedAt: string | null };
 
-export const noChecks: CheckSummary = { lastCheckedAt: null, checksLast30Days: 0 };
+export const noChecks: CheckSummary = { lastCheckedAt: null, checksLast30Days: 0, myLastCheckedAt: null };
 
-export async function checkSummaries(db: Database, spotIds: readonly string[]): Promise<Map<string, CheckSummary>> {
+/** Each spot's confirmations, and the viewer's own last check of it (any answer). */
+export async function checkSummaries(db: Database, viewerId: string, spotIds: readonly string[]): Promise<Map<string, CheckSummary>> {
   if (spotIds.length === 0) return new Map();
+  const mine = eq(spotCheck.userId, viewerId);
   const rows = await db
     .select({
       spotId: spotCheck.spotId,
-      lastCheckedAt: sql<Date>`max(${spotCheck.createdAt})`.mapWith(spotCheck.createdAt),
-      checksLast30Days: sql<number>`count(*) filter (where ${spotCheck.createdAt} > now() - interval '30 days')`.mapWith(Number),
+      lastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${confirms})`.mapWith(spotCheck.createdAt),
+      checksLast30Days: sql<number>`count(*) filter (where ${confirms} and ${spotCheck.createdAt} > now() - interval '30 days')`.mapWith(Number),
+      myLastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${mine})`.mapWith(spotCheck.createdAt),
     })
     .from(spotCheck)
-    .where(and(inArray(spotCheck.spotId, [...spotIds]), confirms))
+    .where(and(inArray(spotCheck.spotId, [...spotIds]), or(confirms, mine)))
     .groupBy(spotCheck.spotId);
-  return new Map(rows.map(({ spotId, lastCheckedAt, checksLast30Days }) => [spotId, { lastCheckedAt: lastCheckedAt.toISOString(), checksLast30Days }]));
+  return new Map(
+    rows.map(({ spotId, lastCheckedAt, checksLast30Days, myLastCheckedAt }) => [
+      spotId,
+      { lastCheckedAt: lastCheckedAt?.toISOString() ?? null, checksLast30Days, myLastCheckedAt: myLastCheckedAt?.toISOString() ?? null },
+    ]),
+  );
 }

@@ -26,6 +26,7 @@ export const ContributorStatsSchema = z
     totalWeeks: count.openapi({ description: "Every week that ever counted" }),
     thisWeekCounted: z.boolean().openapi({ description: "Something sent this week (Monday to Sunday in `timeZone`)" }),
     restWeeks: count.openapi({ description: "Rest weeks banked now: one for every 4 weeks in a row, at most 2; a missed week spends one by itself" }),
+    checksSent: count.optional().openapi({ description: "Every spot check you've sent, whatever you answered and wherever you were" }),
     weeks: z.array(StatsWeekSchema).optional().openapi({
       description: `The last ${RULES.streak.weeksShown} weeks, oldest first, this week last, by the same rules as \`streakWeeks\` and \`restWeeks\``,
     }),

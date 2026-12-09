@@ -23,7 +23,8 @@ export async function contributorStats(
   if (weeks.isErr()) return err(weeks.error);
   const points = pointsFor(await earnedBy(db, userId));
   const { counted, thisWeek } = weeks.value;
-  return ok({ points, ...levelFor(points), ...streakOf(counted, thisWeek), typicalReviewHours: await typicalReviewHours() });
+  const checksSent = await db.$count(spotCheck, eq(spotCheck.userId, userId));
+  return ok({ points, ...levelFor(points), ...streakOf(counted, thisWeek), checksSent, typicalReviewHours: await typicalReviewHours() });
 }
 
 /** SQL: decided by someone other than its sender; nobody earns from approving their own. */

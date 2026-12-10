@@ -65,9 +65,20 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `requireBearer` (401 before any database work), `withDatabase`, `withAuth`, `requireUser` (session + ban check),
   then the route's own middleware such as `requireRole("editor")`, passed as `authedRoute(config, ...middleware)`. `test/contract.test.ts` calls every guarded
   operation without a token and fails the build unless it answers 401.
-- **Auth** is Better Auth with native Sign in with Apple only (`src/auth/create-auth.ts`): the app sends Apple's
+- **Auth** is Better Auth with native Sign in with Apple, Google and emailed codes (`src/auth/create-auth.ts`): the app sends Apple's
   identity token to `POST /v1/auth/apple`, verified against Apple's keys with our bundle ids as audience. Better
-  Auth's HTTP routes are not mounted; the typed `/v1` routes call `auth.api` in-process. Roles: user / editor / admin
+  Auth's HTTP routes are not mounted; the typed `/v1` routes call `auth.api` in-process.
+  **One account per sign-in, never by email alone** (`src/services/sign-in-methods.ts`): every sign-in is an `account`
+  row, `(provider_id, account_id)` unique (migration 0042); email sign-in is provider `email` with the normalized address
+  as `account_id`. Google's ID token (`POST /v1/auth/google`, audiences `GOOGLE_CLIENT_IDS`) and an emailed code
+  (`POST /v1/auth/email/code`, then `/v1/auth/email`) open the account holding that row, or make one, unless another
+  account already answers to the address (`user.email` or an email row): 409 `email_in_use`, so a matching address
+  (an Apple relay included) never hands over someone's account. Codes (`src/services/email-codes.ts`) live in
+  `verification`, HMAC'd with `BETTER_AUTH_SECRET`, 10 minutes, five tries, one resend per 30 s, separate for sign-in
+  and for linking to one account; Email Service's `EMAIL` binding mails them from `signin@openskatemap.app`
+  (`SIGN_IN_CODE_DELIVERY=log` prints them instead, for local dev). `/v1/me/sign-in-methods/*` links one per provider
+  (another replaces it; 409 `already_linked_elsewhere` when another account holds it) and removes them (409
+  `last_method`); `Me.signInMethods` reads each one's address back from its stored ID token. Roles: user / editor / admin
   (`src/auth/roles.ts`). When the app sends Apple's `authorizationCode`, the server trades it for Apple's refresh
   token and keeps it encrypted in `apple_token`, only so `DELETE /v1/me` can revoke it first (App Review requires
   that). Apple's server-to-server notices arrive at `POST /v1/auth/apple/notifications` (registered on the App ID
@@ -255,7 +266,8 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   |---|---|---|---|
   | (per address) | everything under `/v1`, before anything else | `ADDRESS_LIMITER` (1005) | 3,000/min per IP or IPv6 /64 |
   | (per account, or address without a token) | everything under `/v1` | `API_LIMITER` (1001) | 600/min |
-  | (per address) | `POST /v1/auth/apple` | `AUTH_LIMITER` (1002) | 20/min |
+  | (per address) | `POST /v1/auth/apple`, `/google`, `/email`, both email code requests | `AUTH_LIMITER` (1002) | 20/min |
+  | (per email) | both email code requests | `OUTREACH_LIMITER` (1004) | 10/min, and one per 30 s |
   | `contributions` | submissions, spot edits, photo and clip uploads, videos, spot checks | `WRITE_LIMITER` (1003) | 60/min (a 10-photo spot is 11) |
   | `votes` | `PUT /v1/spots/{id}/vote` | `WRITE_LIMITER` | 60/min |
   | `collections` | save/delete a collection, add/remove spots, change a role, remove a member, cancel an invite, answer an invitation or a request | `WRITE_LIMITER` | 60/min |
@@ -589,6 +601,12 @@ Secrets live in the 1Password vault **OpenSkateMap**; GitHub holds copies in the
 | `CLOUDFLARE_API_TOKEN` | `Cloudflare OpenSkateMap CI` / `credential` (Workers deploy for the OpenSkateMap account) |
 | `BETTER_AUTH_SECRET` | `OpenSkateMap Worker Secrets` / `BETTER_AUTH_SECRET` (uploaded as a Worker secret on every deploy) |
 | `APPLE_SIGN_IN_KEY` | Document `OpenSkateMap Sign in with Apple key M7GZGGC9Z8`: the `.p8` body on one line, without the PEM header and footer (uploaded as a Worker secret on every deploy) |
+
+**Sign-in codes** go out through Cloudflare Email Service (Email Sending, beta; recipients outside the account need
+Workers Paid). `openskatemap.app` must be onboarded for sending (`wrangler email sending enable openskatemap.app`, or
+Compute → Email Service → Email Sending → Onboard domain), which adds MX and SPF on `cf-bounce.openskatemap.app`, DKIM
+on `cf-bounce._domainkey.openskatemap.app` and, if none exists, DMARC on `_dmarc`. `GOOGLE_CLIENT_IDS` (a text in
+`cloudflare.config.ts`) lists the iOS client's id, then the web client's.
 
 `BUZZKIT_API_KEY` (a `bk_ws_` workspace key) and `BUZZKIT_IDENTITY_SECRET` are Worker secrets set once with `cf`
 (they persist across deploys).

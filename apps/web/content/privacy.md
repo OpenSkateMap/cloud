@@ -1,14 +1,16 @@
 # Privacy policy
 
-*Last updated 1 December 2026. Questions: {{contact}}.*
+*Last updated 10 December 2026. Questions: {{contact}}.*
 
 ## What OpenSkateMap is
 
-OpenSkateMap is a map of skate spots, curated by local skaters. You sign in with Apple, find spots on the map and add the ones you know. A curator checks every submission before it goes on the map.
+OpenSkateMap is a map of skate spots, curated by local skaters. You sign in with Apple, Google or your email, find spots on the map and add the ones you know. A curator checks every submission before it goes on the map.
 
 ## What we collect, and why
 
 - **Your Sign in with Apple details**: the identifier Apple gives us for your account, your email address (often a private relay address that Apple forwards to you), and your name if you choose to share it. *Why:* to create your account and sign you in. We never see your Apple Account password.
+- **Your Google sign-in details**, if you sign in with Google: the identifier Google gives us for your account, your email address, your name and profile picture. *Why:* to create your account and sign you in. We never see your Google password.
+- **Your email address and sign-in codes**, if you sign in with email: the address, and each 6-digit code we send, stored scrambled for at most 10 minutes. *Why:* to sign you in. Cloudflare sends the email.
 - **Your profile**: display name, @username, bio, social handles (Instagram, TikTok, YouTube, X, Telegram, website) and avatar photo. *Why:* so other skaters can see who added a spot and find you. You can change it any time in Edit Profile.
 - **The spots you submit**: the title, kind, condition, obstacles and description, the spot's position on the map, and a note to the curator. *Why:* so a curator can review the spot and, once it's approved, show it on the map. Your note is only for curators and is never shown on the spot.
 - **The photos you add**, and any short clip that plays in place of one: the image or clip, who took it (the credit you enter), whether you have the photographer's permission, and a link to where you found it, if you give one. Your phone removes the photo's location and camera details before upload, and our server re-encodes every photo so only the image is left. Of a clip it keeps only the picture and its sound, which plays when someone watches the clip full screen. *Why:* to show the spot. Photos and clips you upload but never use (in a submission, as your avatar or as a collection's picture) are deleted after a week.
@@ -44,8 +46,9 @@ We don't use advertising or track you across other apps and websites, we don't s
 
 They process data only to run OpenSkateMap:
 
-- **Cloudflare** runs our servers and stores photos.
+- **Cloudflare** runs our servers, stores photos and sends sign-in codes by email.
 - **A managed Postgres database** stores accounts, profiles, spots and submissions.
+- **Google** provides Sign in with Google.
 - **Apple** provides Sign in with Apple, delivers notifications and takes payment for tips.
 - **BuzzKit**, an open-source notification service, sends notifications. We run it ourselves, on the same Cloudflare and database accounts.
 - **RevenueCat** records tips.

@@ -10,7 +10,7 @@ import { respondError } from "../lib/respond.ts";
 import { answers, authedRoute, jsonBody } from "../lib/routes.ts";
 import { EmailCodeRequestSchema, EmailSignInSchema, mailCode } from "../lib/sign-in-email.ts";
 import { limitWrites, rateLimitByIp } from "../middleware/rate-limit.ts";
-import { rememberAppleToken, revokeAppleToken } from "../services/apple-tokens.ts";
+import { forgetAppleToken, rememberAppleToken, revokeAppleToken } from "../services/apple-tokens.ts";
 import { redeemCode } from "../services/email-codes.ts";
 import {
   emailIdentity,
@@ -164,7 +164,9 @@ export const signInMethodRoutes = createRouter()
     const apple = parseAppleTokenSettings(c.env);
     if (unlinked.isOk() && provider === "apple" && apple) {
       const revoked = await revokeAppleToken(db, apple, c.var.user.id);
-      if (revoked.isErr()) console.error("Apple token revocation failed", { reason: revoked.error });
+      // A token Apple didn't take back stays, so deleting the account tries again.
+      if (revoked.isOk()) await forgetAppleToken(db, c.var.user.id);
+      else console.error("Apple token revocation failed", { reason: revoked.error });
     }
     return methodsReply(c, unlinked);
   });

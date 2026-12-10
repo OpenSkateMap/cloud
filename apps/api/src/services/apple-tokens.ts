@@ -31,7 +31,9 @@ export async function revokeAppleToken(db: Database, settings: AppleTokenSetting
   const refreshToken = await symmetricDecrypt({ key: settings.secret, data: stored.refreshToken }).catch(() => undefined);
   if (refreshToken === undefined) return err("The stored Apple token couldn't be decrypted");
   const revoked = await revokeRefreshToken(settings.key, stored.clientId, refreshToken, fetcher);
-  if (revoked.isErr()) return err(revoked.error);
+  return revoked.isErr() ? err(revoked.error) : ok("revoked");
+}
+
+export async function forgetAppleToken(db: Database, userId: string): Promise<void> {
   await db.delete(appleToken).where(eq(appleToken.userId, userId));
-  return ok("revoked");
 }

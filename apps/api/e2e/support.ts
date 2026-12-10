@@ -26,7 +26,8 @@ const env = bindings({ HYPERDRIVE: { connectionString: e2eUrl }, PHOTOS: photosB
 export async function call(path: string, init: RequestInit = {}, extraBindings: Record<string, unknown> = {}, via: ReturnType<typeof createApp> = app) {
   const { ctx, settle } = executionContext();
   const response = await via.request(path, init, { ...env, ...extraBindings }, ctx);
-  const body = await response.json();
+  const text = await response.text();
+  const body: unknown = text ? JSON.parse(text) : null;
   await settle();
   return { status: response.status, headers: response.headers, body: body as { ok: boolean; data?: Record<string, unknown>; error?: { code: string } } };
 }

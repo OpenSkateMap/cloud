@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated 1 December 2026. Questions: {{contact}}.*
+*Last updated 10 December 2026. Questions: {{contact}}.*
 
 ## What OpenSkateMap is
 
@@ -20,6 +20,7 @@ OpenSkateMap is a map of skate spots, curated by local skaters. You sign in with
 - **Curator applications**, if you apply to curate a city: the city, your note to the admins, and their decision. *Why:* so an admin can make you a curator there. A curator who decides nothing for 90 days stops being one.
 - **Reports and blocks**: what you reported (a spot or a person), the reason and what you wrote, and who you blocked. *Why:* so a person on our team can review every report, and so people you blocked stay away from your profile.
 - **Sign-in sessions**: for each device you're signed in on, its IP address, the app and device version it reports, and when it started. *Why:* to keep you signed in and to stop abuse. A session ends when you sign out, or after 60 days without use.
+- **AI agents you connect**, such as Claude or ChatGPT, if you approve one in the app: the agent's name and the web address it identifies itself with, what you allowed it to do, when you approved it, and the tokens it uses. The page that shows the approval code sets one cookie, kept for at most 10 minutes, so only the browser that asked can continue. A connected agent acts as you: what it adds goes to review with your name, like anything you add yourself, and a photo it adds by link is downloaded by our server from that link and kept as your upload. *Why:* so the agents you choose can search the map and add spots for you. Disconnect one in the app's settings any time; its access ends at once.
 - **Apple's token for your account**, stored encrypted. *Why:* only so we can ask Apple to revoke OpenSkateMap's access when you delete your account.
 - **Notifications**, if you allow them: your device's push token, the app version, device model, language and time zone, the area your connection comes from (country, region and city), the city your map was last in, which kinds of notifications you turned off, and when you open one. *Why:* to send the notifications you chose: curators' decisions on what you added, new spots to review if you're a curator, collections shared with you, and new spots near you. You can turn each kind off in Profile → Notifications.
 - **Tips**, if you leave one: Apple handles the payment, and RevenueCat receives the purchase with a random identifier that isn't linked to your account. *Why:* to confirm the tip. A tip unlocks nothing.
@@ -62,6 +63,7 @@ Your account data is kept until you delete your account. If you stop using Sign 
 - **Delete** your account in Profile → Delete Account. It deletes your account right away, with your profile, avatar, sessions, blocks, votes, spot checks, notification settings and push tokens, your usage analytics, and the photos and clips you never submitted, and asks Apple to revoke OpenSkateMap's access. Spots and photos you contributed, and reports you made, stay without your name. It can't be undone.
 - **Turn off usage analytics** in Profile → Share Analytics. From then on nothing is sent about you, by the app or by our servers.
 - **Turn notifications off** by kind in Profile → Notifications, or all of them in Settings → OpenSkateMap → Notifications on your iPhone.
+- **Disconnect an AI agent** in the app's settings; it can't act for you again unless you approve it again.
 - **Stop sharing your location** in Settings → OpenSkateMap → Location on your iPhone.
 
 You can also write to {{contact}} to ask what we hold about you, to correct it, to delete it, or to object to how we use it.

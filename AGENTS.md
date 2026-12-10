@@ -8,7 +8,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - `apps/api` — the Worker. `cloudflare.config.ts` declares every binding (the `cf` CLI generates `Env` from it),
   `src/app.ts` assembles middleware and routes, `src/routes/*` one file per resource, `src/services/*` the queries
   and writes behind them (scripts reuse these too), `src/lib/*` the envelope, errors, results, schemas and router
-  factory. `scripts/*` are admin and dev tools run with bun.
+  factory, `src/mcp/*` the MCP tools. `scripts/*` are admin and dev tools run with bun.
 - `apps/web` — openskatemap.app: the landing page (`landing/`, its own Astro package `@openskatemap/landing`; `scripts/build-pages.ts` builds it first, `buildPages` writes it as `/` with its share tags and `/assets/*` is copied beside; `/` carries Astro's `security.csp` `<meta>` policy, which hashes its inlined stylesheet and scripts, and its header adds only `frame-ancestors`; every other page inlines `pageStylesheet` and its policy allows only that stylesheet's hash (a test keeps the hash in step); never `unsafe-inline`; avatars are rasterized to WebP named by content hash, because WebKit applies the page policy to SVG style attributes; `buildPages` also writes `robots.txt` (Content Signals, AI crawlers), `llms.txt` and the home page's twin `index.md`, and `_headers` sends `Content-Signal` and `Link` to both; the spot and collection fallbacks are noindex), the legal texts the app links to (`/terms`, `/privacy`, plus
   `/terms.md`, `/privacy.md` for agents) and `/support` (the App Store's support URL) as static assets, and a Worker (`src/index.ts`) for `/spots/*`,
   `/cards/spots/*` and the pages with a Markdown twin (`markdownTwins`, which answer `Accept: text/markdown` with it; `runWorkerFirst`). `content/*.md` is the only source:
@@ -67,7 +67,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   operation without a token and fails the build unless it answers 401.
 - **Auth** is Better Auth with native Sign in with Apple only (`src/auth/create-auth.ts`): the app sends Apple's
   identity token to `POST /v1/auth/apple`, verified against Apple's keys with our bundle ids as audience. Better
-  Auth's HTTP routes are not mounted; the typed `/v1` routes call `auth.api` in-process. Roles: user / editor / admin
+  Auth's HTTP routes are not mounted, except the OAuth server's (see AI agents); the typed `/v1` routes call `auth.api` in-process. Roles: user / editor / admin
   (`src/auth/roles.ts`). When the app sends Apple's `authorizationCode`, the server trades it for Apple's refresh
   token and keeps it encrypted in `apple_token`, only so `DELETE /v1/me` can revoke it first (App Review requires
   that). Apple's server-to-server notices arrive at `POST /v1/auth/apple/notifications` (registered on the App ID
@@ -261,6 +261,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   | `collections` | save/delete a collection, add/remove spots, change a role, remove a member, cancel an invite, answer an invitation or a request | `WRITE_LIMITER` | 60/min |
   | `review` | approve/reject/undo spots, edits and videos; take a spot down or restore it; decide a curator application | `WRITE_LIMITER` | 60/min |
   | `profile` | profile, block, unblock | `WRITE_LIMITER` | 60/min |
+  | `profile` (also) | approve or deny an agent's connect code, disconnect an agent | `WRITE_LIMITER` | 60/min |
   | `outreach` | invite to a collection (@username or email), ask to join one, report, apply to curate a city | `OUTREACH_LIMITER` (1004) | 10/min |
 - **Accounts can be deleted; contributions stay.** `submitted_by` and `uploaded_by` become null, and the photos
   stay with their submissions. Videos stay too, without attribution.
@@ -487,6 +488,37 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **Reports** (`report`, App Store guideline 1.2) go to admins; the target must exist. Admins work them in the
   database for now.
 
+## AI agents (MCP)
+
+- **`POST /mcp`** (`src/routes/mcp.ts`, tools in `src/mcp/tools.ts`) is a stateless MCP server: the SDK's
+  `createMcpHandler` (`@modelcontextprotocol/server` v2) builds a fresh server per request, serves 2026-07-28 clients and,
+  through `legacy: "stateless"`, 2025 ones; no session, no Durable Object. GET and DELETE answer 405. Six tools call the
+  services directly, so validation, review, points, notices and analytics are the app's: `search_spots` and `get_spot`
+  (anyone), `add_spot`, `edit_spot`, `add_video`, `my_contributions` (a rider's token). `add_spot` refuses a pin within 50 m of
+  a published spot until `notDuplicateOf` names it. Photos come as public `download_url`s: `fetchPublic` (`src/lib/public-fetch.ts`:
+  https on a public host only, every redirect hop checked, 8 MB), then Images makes an upright JPEG and a 100 px RGBA preview for
+  the ThumbHash (`importRemotePhoto`), then `savePhoto` as for uploads. Riders' text goes back as JSON fields, never as prose.
+- **Lazy sign-in**: a call without a token runs anonymously unless it calls a rider's tool (`callsWriteTool`), which answers
+  401 with `WWW-Authenticate: Bearer resource_metadata=…/.well-known/oauth-protected-resource/mcp`. A token is a JWT for the
+  resource `<API_ORIGIN>/mcp` (`requireMcpAuth`); after it verifies, the connection must still exist (`isConnected`) and the
+  account passes `currentUserOf`, the ban and role check `requireUser` uses. Budgets: anonymous calls `API_LIMITER` keyed
+  `mcp:<address>`, signed-in ones `account:<id>`; each write and each linked photo spends `contributions:<id>`.
+- **OAuth** (`src/auth/oauth.ts`): Better Auth's `mcp()` (OAuth 2.1, PKCE S256, issuer `<API_ORIGIN>/api/auth`), `jwt()`
+  and `cimd()` (Client ID Metadata Documents, fetched by our Workers-safe `fetchClientMetadataResource`: no redirects, 64 KB).
+  Dynamic client registration stays off. Redirects must be registered by the client and be Claude's or ChatGPT's callback or
+  loopback (`isAllowedRedirect`). `src/routes/oauth.ts` mounts only the discovery documents (`/.well-known/oauth-protected-resource[/mcp]`,
+  `/.well-known/oauth-authorization-server[/api/auth]`) and `/api/auth/oauth2/{authorize,token,revoke,introspect}`, `/api/auth/jwks`
+  and our own `/api/auth/error`.
+- **Approve on your phone** instead of a web sign-in (riders sign in with Apple in the app only): the login page
+  (`/oauth/connect`, strict CSP, stylesheet and script served beside it) checks Better Auth's signed query, stores it under an
+  8-letter code (`oauth_connect_code`, 10 minutes, single use) and shows the code, a QR of `https://openskatemap.app/connect/<code>`
+  (an app link; the site's fallback page offers `openskatemap://connect/<code>`) and an Open OpenSkateMap button. The app calls
+  `GET /v1/connect/{code}` and `POST …/approve` or `…/deny`; the page polls `/oauth/connect/status`, and the browser holding the
+  code's cookie claims the decision once: the Worker makes the connection's own session (never handed out, marked by its user
+  agent) and calls Better Auth's consent in-process, so approving in the app is the consent, and redirects to the client.
+- **Connections**: `GET /v1/me/connections` lists the rider's consents; `DELETE /v1/me/connections/{id}` deletes the consent, its
+  tokens and its session, so its access tokens stop at once.
+
 ## Push notifications
 
 - **BuzzKit, self-hosted**: API `push-api.openskatemap.app`, dashboard `push.openskatemap.app`, deployed from
@@ -579,6 +611,7 @@ Worker secrets stay as they are (rotate one with `cf workers secrets update`). T
 | Worker `openskatemap-api` | `api.openskatemap.app`, placement `aws:us-east-1`, `workers.dev` off |
 | Worker `openskatemap-web` | `openskatemap.app` (apex custom domain), static assets plus a Worker for `/spots/*` and `/cards/spots/*`; bindings `API` (service → `openskatemap-api`), `IMAGES`; `workers.dev` off |
 | R2 `openskatemap-photos` (binding `PHOTOS`) | Photos and clips |
+| Images (binding `IMAGES` on the API) | Agents' linked photos made into upright JPEGs and ThumbHash previews; each counts as Images transformations |
 
 Secrets live in the 1Password vault **OpenSkateMap**; GitHub holds copies in the `production` environment. After rotating a value in 1Password, update the GitHub secret too: `op read <ref> | gh secret set <NAME> --env production`.
 

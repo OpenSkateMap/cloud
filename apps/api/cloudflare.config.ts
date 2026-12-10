@@ -35,6 +35,8 @@ export default defineConfig({
       WRITE_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 60, period: 60 } }),
       OUTREACH_LIMITER: bindings.rateLimit({ namespace: "1004", simple: { limit: 10, period: 60 } }),
       PHOTOS: bindings.r2({ name: "openskatemap-photos" }),
+      // Agents send photos as links; Images makes them upright JPEGs like the app uploads.
+      IMAGES: bindings.images(),
       API_ORIGIN: bindings.text("https://api.openskatemap.app"),
       APPLE_BUNDLE_IDS: bindings.text("com.ertembiyik.openskatemap,com.ertembiyik.openskatemap.dev"),
       BETTER_AUTH_SECRET: bindings.secret(),

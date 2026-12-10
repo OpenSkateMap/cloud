@@ -295,6 +295,13 @@
       "when": 1796122743934,
       "tag": "0041_submission_published_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796898808001,
+      "tag": "0042_mcp_oauth",
+      "breakpoints": true
     }
   ]
 }

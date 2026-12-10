@@ -97,6 +97,7 @@ describe("buildPages", () => {
     expect(association.applinks.details[0].components).toEqual([
       { "/": "/spots/*", comment: "A spot opens in the app" },
       { "/": "/collections/*", comment: "A collection opens in the app" },
+      { "/": "/connect/*", comment: "Approving an AI agent's connection opens in the app" },
     ]);
     const redirects = await read("_redirects");
     expect(redirects).toContain("/.well-known/apple-app-site-association /apple-app-site-association.json 200");

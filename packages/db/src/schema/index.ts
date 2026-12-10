@@ -12,3 +12,4 @@ export * from "./votes.ts";
 export * from "./collections.ts";
 export * from "./spot-score.ts";
 export * from "./spot-checks.ts";
+export * from "./oauth-connect.ts";

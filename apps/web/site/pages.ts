@@ -105,6 +105,7 @@ ${documents.map((document) => `- [${document.title}](${site.origin}/${document.s
               components: [
                 { "/": "/spots/*", comment: "A spot opens in the app" },
                 { "/": "/collections/*", comment: "A collection opens in the app" },
+                { "/": "/connect/*", comment: "Approving an AI agent's connection opens in the app" },
               ],
             },
           ],

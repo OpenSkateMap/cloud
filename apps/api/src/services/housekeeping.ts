@@ -4,6 +4,7 @@ import { and, inArray, lt } from "drizzle-orm";
 import { logFailure } from "../lib/log.ts";
 import { isUnusedClip } from "./clips.ts";
 import { isUnusedUpload } from "./photos.ts";
+import { sweepConnectCodes } from "./connect.ts";
 
 const DAY_MS = 86_400_000;
 const UNUSED_UPLOAD_DAYS = 7;
@@ -34,6 +35,7 @@ export async function sweep(db: Database, now: Date): Promise<Swept> {
   // Photos and clips share one R2 delete call a day.
   const clips = clipBudget > 0 ? await db.delete(clipUpload).where(inArray(clipUpload.id, staleClips)).returning({ key: clipUpload.r2Key }) : [];
   const sessions = await db.delete(session).where(lt(session.expiresAt, now));
+  await sweepConnectCodes(db, now);
   return { photoKeys: photos.map((photo) => photo.key), clipKeys: clips.map((clip) => clip.key), sessions: sessions.rowCount ?? 0 };
 }
 

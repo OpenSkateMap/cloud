@@ -10,6 +10,8 @@ export interface AuthSettings {
   readonly apiOrigin: string;
   readonly secret: string;
   readonly appleBundleIds: readonly [string, ...string[]];
+  /** Without them Google sign-in is off. */
+  readonly googleClientIds?: readonly [string, ...string[]] | undefined;
 }
 
 // Better Auth logs raw errors, and a failed query's message carries its bound parameters (session tokens among them).
@@ -45,6 +47,8 @@ export function createAuth(db: Database, settings: AuthSettings) {
         appBundleIdentifier: releaseBundleId,
         audience: [...settings.appleBundleIds],
       },
+      // Only verifies ID tokens from the app; the redirect flow (which needs the secret) is never mounted.
+      ...(settings.googleClientIds && { google: { clientId: [...settings.googleClientIds], clientSecret: "" } }),
     },
     account: {
       encryptOAuthTokens: true,

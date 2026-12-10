@@ -29,12 +29,16 @@ export function clientKey(address: string): string {
     .join(":")}::/64`;
 }
 
+/** Spends one from `key`'s budget: the 429 to answer when it's spent, otherwise undefined. */
+export async function overBudget(c: Context<AppEnv>, limiter: LimiterName, key: string, message: string) {
+  const { success } = await c.env[limiter].limit({ key });
+  return success ? undefined : respondError(c, { code: "rate_limited", message, details: { retry_after_seconds: WINDOW_SECONDS[limiter] } });
+}
+
 function limit(limiter: LimiterName, keyOf: (c: Context<AppEnv>) => string, message: string) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const { success } = await c.env[limiter].limit({ key: keyOf(c) });
-    if (!success) {
-      return respondError(c, { code: "rate_limited", message, details: { retry_after_seconds: WINDOW_SECONDS[limiter] } });
-    }
+    const refused = await overBudget(c, limiter, keyOf(c), message);
+    if (refused) return refused;
     await next();
   });
 }

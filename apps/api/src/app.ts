@@ -18,6 +18,7 @@ import { me } from "./routes/me.ts";
 import { people } from "./routes/people.ts";
 import { photos } from "./routes/photos.ts";
 import { review } from "./routes/review.ts";
+import { signInMethodRoutes } from "./routes/sign-in-methods.ts";
 import { spotCards } from "./routes/spot-cards.ts";
 import { spots } from "./routes/spots.ts";
 import { submissions } from "./routes/submissions.ts";
@@ -59,6 +60,7 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   app.route("/", health);
   app.route("/", auth);
   app.route("/", me);
+  app.route("/", signInMethodRoutes);
   app.route("/", spots);
   app.route("/", spotCards);
   app.route("/", cities);
@@ -75,7 +77,7 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",
     scheme: "bearer",
-    description: "The session token the app receives from POST /v1/auth/apple",
+    description: "The session token the app receives from POST /v1/auth/apple, /v1/auth/google or /v1/auth/email",
   });
 
   app.doc31("/v1/openapi.json", openApiInfo);

@@ -11,7 +11,7 @@ export const requireBearer = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 // The admin plugin's ban columns are on the user at runtime but missing from its inferred type.
-function isBanned(user: { readonly banned?: unknown; readonly banExpires?: unknown }, now: Date) {
+export function isBanned(user: { readonly banned?: unknown; readonly banExpires?: unknown }, now: Date) {
   const expires =
     user.banExpires instanceof Date || typeof user.banExpires === "string" ? new Date(user.banExpires) : undefined;
   return user.banned === true && (!expires || expires > now);

@@ -10,6 +10,7 @@ import { sharedAnswer } from "../lib/shared-answer.ts";
 import { limitWrites } from "../middleware/rate-limit.ts";
 import { deleteAccount, eraseElsewhere } from "../services/account.ts";
 import { applyToCurate, curatorStanding } from "../services/curators.ts";
+import { signInMethods } from "../services/sign-in-methods.ts";
 import { contributorStats, typicalReviewHours } from "../services/stats.ts";
 
 const TYPICAL_REVIEW_SECONDS = 3600;
@@ -62,7 +63,10 @@ const applyToCurateRoute = authedRoute(
 );
 
 export const me = createRouter()
-  .openapi(getMeRoute, async (c) => c.json(success(await toMe(c.var.user, c.env, await curatorStanding(c.var.database.db, c.var.user))), 200))
+  .openapi(getMeRoute, async (c) => {
+    const { db } = c.var.database;
+    return c.json(success(await toMe(c.var.user, c.env, await curatorStanding(db, c.var.user), await signInMethods(db, c.var.user.id))), 200);
+  })
   .openapi(getMyStatsRoute, async (c) => {
     const { db } = c.var.database;
     // Everyone's figure, so one answer per data centre an hour; the key is a URL no route serves.

@@ -13,8 +13,11 @@ import { checks } from "./routes/checks.ts";
 import { cities } from "./routes/cities.ts";
 import { clips } from "./routes/clips.ts";
 import { collections } from "./routes/collections.ts";
+import { connect } from "./routes/connect.ts";
 import { health } from "./routes/health.ts";
+import { mcpRoutes } from "./routes/mcp.ts";
 import { me } from "./routes/me.ts";
+import { oauth } from "./routes/oauth.ts";
 import { people } from "./routes/people.ts";
 import { photos } from "./routes/photos.ts";
 import { review } from "./routes/review.ts";
@@ -73,6 +76,9 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   app.route("/", review);
   app.route("/", people);
   app.route("/", collections);
+  app.route("/", connect);
+  app.route("/", oauth);
+  app.route("/", mcpRoutes(placeLookup));
 
   app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",

@@ -33,6 +33,7 @@ const cacheSeconds = { page: 300, card: 86_400 } as const;
 
 const spotPagePath = /^\/spots\/([\w-]{1,64})\/?$/;
 const cardPath = /^\/cards\/spots\/([\w-]{1,64})\/(\d+)-(\d+)\.jpg$/;
+const connectPath = /^\/connect\/([A-Za-z0-9-]{8,16})\/?$/;
 
 export const cardImagePath = (card: Pick<SpotCard, "id" | "version">) => `/cards/spots/${card.id}/${card.version}-${spotCardDesign}.jpg`;
 
@@ -61,6 +62,22 @@ function spotPage(card: SpotCard) {
 <img class="card" src="${cardImagePath(card)}" width="1200" height="630" alt="${escapeHTML(share.alt)}">
 <p class="lede">Open this link on an iPhone with ${site.name} to see where it is</p>
 <p class="soon">Coming to the App Store soon</p>`,
+  });
+}
+
+// Reached when the app isn't installed (or the link opened in a browser): the code goes on to the app by its own scheme.
+export function connectPage(rawCode: string) {
+  const code = rawCode.toUpperCase().replaceAll("-", "");
+  return layout({
+    title: `Approve an AI agent on ${site.name}`,
+    description: `An AI agent asked to add spots to ${site.name} for you.`,
+    card: { url: `${site.origin}/apple-touch-icon.png`, alt: site.name, width: 180, height: 180 },
+    noindex: true,
+    body: `<h1>Approve on your phone</h1>
+<p class="lede">An AI agent asked to add spots to ${site.name} for you. Open the app to approve or turn it down.</p>
+<p class="code">${escapeHTML(`${code.slice(0, 4)}-${code.slice(4)}`)}</p>
+<p><a class="button" href="openskatemap://connect/${encodeURIComponent(code)}">Open ${site.name}</a></p>
+<p class="soon">No app yet? <a href="${site.testFlight}">Get ${site.name} on TestFlight</a></p>`,
   });
 }
 
@@ -161,6 +178,11 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
   return async (request: Request, env: WorkerEnv, ctx: Pick<ExecutionContext, "waitUntil">): Promise<Response> => {
     const url = new URL(request.url);
     if (url.pathname.startsWith(analyticsPath)) return proxyAnalytics(request, url);
+    const connect = connectPath.exec(url.pathname);
+    if (connect?.[1]) {
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+      return new Response(request.method === "HEAD" ? null : connectPage(connect[1]), { headers: { ...pageHeaders(0), "Cache-Control": "no-store" } });
+    }
     const page = spotPagePath.exec(url.pathname);
     const image = cardPath.exec(url.pathname);
     if (!page && !image) return serveStatic(env, request, url);

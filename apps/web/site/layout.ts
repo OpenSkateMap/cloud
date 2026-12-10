@@ -19,7 +19,7 @@ export function securityHeaders() {
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-xLx95rNWrO0ewTTBkyi7Hc0c5xSEGv2ec518v19JquY=", text: `
+export const pageStylesheet = { hash: "sha256-P1whlmINAczMZK5ANUqoSqA6Iy7sy4JrxcfrkF0Q2P0=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -44,6 +44,8 @@ footer a { color: var(--muted); }
 .soon { color: var(--muted); margin: 0 0 48px; }
 .meta { color: var(--muted); margin: 0 0 20px; }
 .card { display: block; width: 100%; height: auto; border-radius: 16px; margin: 0 0 24px; }
+.code { font: 600 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; margin: 16px 0 24px; }
+.button { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; text-decoration: none; margin: 0 0 16px; }
 ` };
 
 export const escapeHTML = (text: string) =>

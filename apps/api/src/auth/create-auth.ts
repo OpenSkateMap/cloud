@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, bearer } from "better-auth/plugins";
 import { errorSummary } from "../lib/log.ts";
+import { oauthPlugins } from "./oauth.ts";
 import { accessControl } from "./roles.ts";
 
 export interface AuthSettings {
@@ -67,7 +68,10 @@ export function createAuth(db: Database, settings: AuthSettings) {
     plugins: [
       bearer(),
       admin({ ...accessControl, defaultRole: "user", adminRoles: ["admin"] }),
+      ...oauthPlugins(settings.apiOrigin),
     ],
+    // The JWT plugin's session-to-JWT exchange; MCP access tokens come from the OAuth token endpoint only.
+    disabledPaths: ["/token"],
   });
 }
 

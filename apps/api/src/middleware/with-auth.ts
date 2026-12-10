@@ -10,6 +10,9 @@ export const withAuth = createMiddleware<AppEnv>(async (c, next) => {
     console.error("Auth settings are missing or invalid");
     return respondError(c, { code: "internal_error", message: "Something went wrong on our side" });
   }
-  c.set("auth", createAuth(c.var.database.db, settings));
+  const auth = createAuth(c.var.database.db, settings);
+  // Better Auth starts its plugins' init (the OAuth provider's resource seed) at once; it must finish on this request's connection.
+  await auth.$context;
+  c.set("auth", auth);
   await next();
 });

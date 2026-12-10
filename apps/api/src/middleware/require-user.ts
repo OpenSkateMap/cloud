@@ -1,7 +1,9 @@
 import { createMiddleware } from "hono/factory";
 import { RoleSchema } from "../auth/roles.ts";
-import type { AppEnv } from "../env.ts";
+import type { AppEnv, CurrentUser } from "../env.ts";
+import type { AppError } from "../lib/errors.ts";
 import { respondError } from "../lib/respond.ts";
+import { err, ok, type Result } from "../lib/result.ts";
 
 const signInAgain = { code: "auth_required", message: "Sign in to continue" } as const;
 
@@ -17,21 +19,22 @@ export function isBanned(user: { readonly banned?: unknown; readonly banExpires?
   return user.banned === true && (!expires || expires > now);
 }
 
+type AuthUser = Pick<CurrentUser, "id" | "name" | "email" | "createdAt"> & { readonly role?: string | null | undefined; readonly banned?: unknown; readonly banExpires?: unknown };
+
+/** The account a verified credential names, unless it's banned or has no usable role: one rule for app sessions and agents' tokens. */
+export function currentUserOf(user: AuthUser): Result<CurrentUser, AppError> {
+  // A ban revokes sessions, but one created in a race with the ban must not keep working.
+  if (isBanned(user, new Date())) return err({ code: "forbidden", message: "This account is disabled" });
+  const role = RoleSchema.safeParse(user.role ?? "user");
+  if (!role.success) return err({ code: "forbidden", message: "This account has no usable role" });
+  return ok({ id: user.id, name: user.name, email: user.email, role: role.data, createdAt: user.createdAt });
+}
+
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const session = await c.var.auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) return respondError(c, signInAgain);
-  // A ban revokes sessions, but one created in a race with the ban must not keep working.
-  if (isBanned(session.user, new Date())) {
-    return respondError(c, { code: "forbidden", message: "This account is disabled" });
-  }
-  const role = RoleSchema.safeParse(session.user.role ?? "user");
-  if (!role.success) return respondError(c, { code: "forbidden", message: "This account has no usable role" });
-  c.set("user", {
-    id: session.user.id,
-    name: session.user.name,
-    email: session.user.email,
-    role: role.data,
-    createdAt: session.user.createdAt,
-  });
+  const user = currentUserOf(session.user);
+  if (user.isErr()) return respondError(c, user.error);
+  c.set("user", user.value);
   await next();
 });

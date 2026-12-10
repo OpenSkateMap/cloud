@@ -82,8 +82,19 @@ const context = () => {
 const visitor = { headers: { "cf-connecting-ip": "203.0.113.7" } };
 
 describe("the site's Worker", () => {
-  test("runs only for spot pages, spot cards, the analytics proxy and pages with a Markdown twin; everything else stays static", () => {
-    expect(config.assets.run_worker_first).toEqual(["/spots/*", "/cards/spots/*", `${analyticsPath}*`, ...Object.keys(markdownTwins)]);
+  test("runs only for spot pages, spot cards, connect links, the analytics proxy and pages with a Markdown twin; everything else stays static", () => {
+    expect(config.assets.run_worker_first).toEqual(["/spots/*", "/cards/spots/*", "/connect/*", `${analyticsPath}*`, ...Object.keys(markdownTwins)]);
+  });
+
+  test("a connect link offers the app by its own scheme, uncached, under the strict policy", async () => {
+    const { env } = fakes({});
+    const response = await createHandler()(new Request("https://openskatemap.app/connect/abcd-efgh"), env, context());
+    const page = await response.text();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("content-security-policy")).not.toContain("unsafe-inline");
+    expect(page).toContain('href="openskatemap://connect/ABCDEFGH"');
+    expect(page).toContain("ABCD-EFGH");
+    expect(await (await createHandler()(new Request("https://openskatemap.app/connect/<script>"), env, context())).text()).not.toContain("openskatemap://");
   });
 
   test("analytics go to PostHog through /ph without the visitor's cookies, with their IP for GeoIP", async () => {

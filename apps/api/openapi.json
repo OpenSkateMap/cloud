@@ -1869,6 +1869,71 @@
           "properties"
         ]
       },
+      "GetSpotPinsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "pins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SpotPin"
+                }
+              }
+            },
+            "required": [
+              "pins"
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ]
+      },
+      "SpotPin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SpotKind"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/SpotCover"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "cover",
+          "latitude",
+          "longitude"
+        ],
+        "additionalProperties": false
+      },
       "GetCityGuidesResponse": {
         "type": "object",
         "properties": {
@@ -1990,6 +2055,16 @@
               "type": "string"
             },
             "description": "What's there to skate (ledges, rails, …)"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
           }
         },
         "required": [
@@ -1997,7 +2072,9 @@
           "title",
           "kind",
           "cover",
-          "obstacles"
+          "obstacles",
+          "latitude",
+          "longitude"
         ],
         "additionalProperties": false
       },
@@ -7984,6 +8061,108 @@
         }
       }
     },
+    "/v1/spot-pins": {
+      "get": {
+        "operationId": "getSpotPins",
+        "tags": [
+          "spots"
+        ],
+        "summary": "Every public spot as a map pin, for the website's map",
+        "description": "Each published public spot's name, kind, cover and point, as the apps' map shows anyone. Never its description, credits or who added it. Cacheable for a few minutes.",
+        "responses": {
+          "200": {
+            "description": "Every published public spot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetSpotPinsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but this account may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what already happened, such as a submission someone else decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not pass validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (the database) is not answering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/city-guides": {
       "get": {
         "operationId": "getCityGuides",
@@ -8093,7 +8272,7 @@
           "spots"
         ],
         "summary": "A city's public spots, for its page on the website",
-        "description": "Each published public spot's name, kind, cover and what's there to skate. Never its location, description, credits or who added it. Not found for a city without public spots. Cacheable for a few minutes.",
+        "description": "Each published public spot's name, kind, cover, point and what's there to skate. Never its description, credits or who added it. Not found for a city without public spots. Cacheable for a few minutes.",
         "parameters": [
           {
             "schema": {

@@ -59,9 +59,16 @@ export const CityGuideSpotSchema = z
     kind: SpotKindSchema,
     cover: SpotCoverSchema.nullable(),
     obstacles: z.array(z.string()).openapi({ description: "What's there to skate (ledges, rails, …)" }),
+    latitude,
+    longitude,
   })
   .strict()
   .openapi("CityGuideSpot");
+
+export const SpotPinSchema = z
+  .object({ id: z.string(), title: z.string(), kind: SpotKindSchema, cover: SpotCoverSchema.nullable(), latitude, longitude })
+  .strict()
+  .openapi("SpotPin");
 
 export const CityGuideSchema = z
   .object({
@@ -323,6 +330,7 @@ export type SpotCheckDraft = z.infer<typeof SpotCheckDraftSchema>;
 export type SpotCard = z.infer<typeof SpotCardSchema>;
 export type CityGuideSummary = z.infer<typeof CityGuideSummarySchema>;
 export type CityGuide = z.infer<typeof CityGuideSchema>;
+export type SpotPin = z.infer<typeof SpotPinSchema>;
 
 export const ReviewerRoleSchema = z.enum(["curator", "owner"]).openapi("ReviewerRole", {
   description: "Why it's in your queue: curator, a city you review (or an admin); owner, a change someone suggested to a spot you added",

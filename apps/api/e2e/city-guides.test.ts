@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { eq, sql } from "drizzle-orm";
-import { CityGuideSchema, type CityGuideSummary } from "../src/lib/spot-schemas.ts";
+import { CityGuideSchema, type CityGuideSummary, type SpotPin } from "../src/lib/spot-schemas.ts";
 import { call, createRider, e2eUrl } from "./support.ts";
 
 const { city, spot, spotPhoto, user } = schema;
@@ -39,7 +39,7 @@ describe.skipIf(!e2eUrl)("city guides (database)", () => {
     await (await database!).close();
   });
 
-  test("anyone gets a city's published public spots without signing in: name, kind, cover and obstacles, nothing else", async () => {
+  test("anyone gets a city's published public spots without signing in: name, kind, cover, point and obstacles, nothing else", async () => {
     const { status, headers, body } = await call(`/v1/city-guides/${slug}`);
     expect(status).toBe(200);
     expect(headers.get("cache-control")).toBe("public, max-age=300");
@@ -48,15 +48,25 @@ describe.skipIf(!e2eUrl)("city guides (database)", () => {
       name: `Guide City ${tag}`,
       countryCode: "GB",
       spots: [
-        { id: id("covered"), title: "Undercroft", kind: "plaza", cover: { key: `photos/${tag}-0.jpg`, width: 1600, height: 1200, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" }, obstacles: ["ledges", "banks"] },
-        { id: id("bare"), title: "A Bench", kind: "street", cover: null, obstacles: ["benches"] },
+        { id: id("covered"), title: "Undercroft", kind: "plaza", cover: { key: `photos/${tag}-0.jpg`, width: 1600, height: 1200, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" }, obstacles: ["ledges", "banks"], ...inside },
+        { id: id("bare"), title: "A Bench", kind: "street", cover: null, obstacles: ["benches"], ...inside },
       ],
     });
     expect(CityGuideSchema.parse(body.data)).toEqual(body.data as never);
     const text = JSON.stringify(body);
-    for (const leak of ["latitude", "longitude", "51.5", "-0.11", "Ask the locals", "@local", "Guide Local", "Secret DIY", "Gone Ledge", rider.userId]) {
+    for (const leak of ["Ask the locals", "@local", "Guide Local", "Secret DIY", "Gone Ledge", rider.userId]) {
       expect(text).not.toContain(leak);
     }
+  });
+
+  test("the map's pins are every published public spot's name, kind, cover and point, never a private or removed one", async () => {
+    const { status, body } = await call("/v1/spot-pins");
+    expect(status).toBe(200);
+    const pins = (body.data?.pins ?? []) as SpotPin[];
+    expect(pins.find((pin) => pin.id === id("bare"))).toEqual({ id: id("bare"), title: "A Bench", kind: "street", cover: null, ...inside });
+    expect(pins.some((pin) => pin.id === id("private") || pin.id === id("removed"))).toBe(false);
+    const text = JSON.stringify(body);
+    for (const leak of ["Ask the locals", "@local", "Guide Local", "benches"]) expect(text).not.toContain(leak);
   });
 
   test("the index lists cities with public spots and how many, never one without", async () => {

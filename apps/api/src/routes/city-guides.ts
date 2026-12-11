@@ -3,9 +3,9 @@ import { success } from "../lib/envelope.ts";
 import { createRouter } from "../lib/openapi-app.ts";
 import { respondError } from "../lib/respond.ts";
 import { answers, publicRoute } from "../lib/routes.ts";
-import { CityGuideSchema, CityGuideSummarySchema } from "../lib/spot-schemas.ts";
+import { CityGuideSchema, CityGuideSummarySchema, SpotPinSchema } from "../lib/spot-schemas.ts";
 import { withDatabase } from "../middleware/with-database.ts";
-import { cityGuide, cityGuideSummaries } from "../services/city-guides.ts";
+import { cityGuide, cityGuideSummaries, spotPins } from "../services/city-guides.ts";
 
 const GUIDE_MAX_AGE_SECONDS = 300;
 
@@ -30,14 +30,32 @@ const getCityGuideRoute = publicRoute(
     tags: ["spots"],
     summary: "A city's public spots, for its page on the website",
     description:
-      "Each published public spot's name, kind, cover and what's there to skate. Never its location, description, credits or who added it. Not found for a city without public spots. Cacheable for a few minutes.",
+      "Each published public spot's name, kind, cover, point and what's there to skate. Never its description, credits or who added it. Not found for a city without public spots. Cacheable for a few minutes.",
     request: { params: z.object({ slug: z.string().regex(/^[a-z0-9-]{1,64}$/) }) },
     responses: answers(CityGuideSchema, "GetCityGuideResponse", "The city and its spots"),
   },
   withDatabase,
 );
 
+const getSpotPinsRoute = publicRoute(
+  {
+    method: "get",
+    path: "/v1/spot-pins",
+    operationId: "getSpotPins",
+    tags: ["spots"],
+    summary: "Every public spot as a map pin, for the website's map",
+    description:
+      "Each published public spot's name, kind, cover and point, as the apps' map shows anyone. Never its description, credits or who added it. Cacheable for a few minutes.",
+    responses: answers(z.object({ pins: z.array(SpotPinSchema) }), "GetSpotPinsResponse", "Every published public spot"),
+  },
+  withDatabase,
+);
+
 export const cityGuides = createRouter()
+  .openapi(getSpotPinsRoute, async (c) => {
+    c.header("Cache-Control", `public, max-age=${GUIDE_MAX_AGE_SECONDS}`);
+    return c.json(success({ pins: await spotPins(c.var.database.db) }), 200);
+  })
   .openapi(getCityGuidesRoute, async (c) => {
     c.header("Cache-Control", `public, max-age=${GUIDE_MAX_AGE_SECONDS}`);
     return c.json(success({ cities: await cityGuideSummaries(c.var.database.db) }), 200);

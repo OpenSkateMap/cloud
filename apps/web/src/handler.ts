@@ -5,7 +5,7 @@ import { escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layo
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
-import { cityGuidesResponse, cityPagePath, cityPageResponse, citySitemapPath } from "./city-routes.ts";
+import { cityGuidesResponse, cityPagePath, cityPageResponse, cityPinsPath, cityPinsResponse, citySitemapPath } from "./city-routes.ts";
 import { composeSpotCard } from "./spot-card.ts";
 
 export type { WorkerEnv };
@@ -54,11 +54,11 @@ function spotPage(card: SpotCard) {
     card: share,
     url: `${site.origin}/spots/${card.id}`,
     noindex: true,
-    body: `<h1>${escapeHTML(card.title)}</h1>
+    body: `${card.city && card.citySlug ? `<p class="back"><a href="/cities/${escapeHTML(card.citySlug)}">← Skate spots in ${escapeHTML(card.city)}</a></p>\n` : ""}<h1>${escapeHTML(card.title)}</h1>
 <p class="meta">${escapeHTML(meta)}</p>
 <img class="card" src="${cardImagePath(card)}" width="1200" height="630" alt="${escapeHTML(share.alt)}">
 <p class="lede">Open this link on an iPhone with ${site.name} to see where it is</p>
-<p class="soon">Coming to the App Store soon</p>${card.city && card.citySlug ? `\n<p><a href="/cities/${escapeHTML(card.citySlug)}">More spots in ${escapeHTML(card.city)}</a></p>` : ""}`,
+<p class="soon">Coming to the App Store soon</p>`,
   });
 }
 
@@ -176,8 +176,9 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
     const page = spotPagePath.exec(url.pathname);
     const image = cardPath.exec(url.pathname);
     const city = cityPagePath.exec(url.pathname);
+    const pins = cityPinsPath.exec(url.pathname);
     const cityList = url.pathname === "/cities" || url.pathname === "/cities/" || url.pathname === citySitemapPath;
-    if (!page && !image && !city && !cityList) return serveStatic(env, request, url);
+    if (!page && !image && !city && !pins && !cityList) return serveStatic(env, request, url);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
@@ -191,6 +192,7 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
     if (!response) {
       if (page?.[1]) response = await respondToSpotPage(env, request, url, page[1]);
       else if (image) response = await respondToCard(env, request, url, image[1] ?? "", Number(image[2]), Number(image[3]), fetchPhoto);
+      else if (pins) response = await cityPinsResponse(env, pins[1], visitor);
       else if (city?.[1]) response = await cityPageResponse(env, url, city[1], visitor);
       else response = await cityGuidesResponse(env, url, visitor);
       if (cache && /\bmax-age=[1-9]/.test(response.headers.get("Cache-Control") ?? "")) ctx.waitUntil(cache.put(key, response.clone()));

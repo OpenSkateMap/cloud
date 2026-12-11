@@ -317,14 +317,14 @@ const promises = [
 
       <section class="faq wrap" id="faq">
         <h2>Questions</h2>
-        <dl>
+        <div class="faq-list">
           {faqs.map((faq) => (
-            <div>
-              <dt>{faq.question}</dt>
-              <dd>{faq.answer}{faq.link && <Fragment> <a href={faq.link.path}>{faq.link.text}</a>.</Fragment>}</dd>
-            </div>
+            <details>
+              <summary>{faq.question}</summary>
+              <p>{faq.answer}{faq.link && <Fragment> <a href={faq.link.path}>{faq.link.text}</a>.</Fragment>}</p>
+            </details>
           ))}
-        </dl>
+        </div>
       </section>
 
       <section class="close wrap">

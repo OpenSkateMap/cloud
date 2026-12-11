@@ -1,24 +1,31 @@
 import { z } from "zod";
 import { escapeHTML, layout } from "../site/layout.ts";
 import { site } from "../site/site.ts";
-import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
+import { kindColors, kindTitles, spotKinds } from "../site/spot-card-layout.ts";
+import type { Pins } from "../map/pins.ts";
 
 const CoverSchema = z.object({ key: z.string(), width: z.int(), height: z.int(), thumbhash: z.string() });
 
 const CityGuideSummarySchema = z.object({ slug: z.string(), name: z.string(), countryCode: z.string(), spotCount: z.int() });
 export type CityGuideSummary = z.infer<typeof CityGuideSummarySchema>;
 
+const point = { latitude: z.number(), longitude: z.number() };
+
+const PinSchema = z.object({ id: z.string(), title: z.string(), kind: z.enum(spotKinds), cover: CoverSchema.nullable(), ...point });
+type Pin = z.infer<typeof PinSchema>;
+
 const CityGuideSchema = z.object({
   slug: z.string(),
   name: z.string(),
   countryCode: z.string(),
-  spots: z.array(z.object({ id: z.string(), title: z.string(), kind: z.enum(spotKinds), cover: CoverSchema.nullable(), obstacles: z.array(z.string()) })),
+  spots: z.array(PinSchema.extend({ obstacles: z.array(z.string()) })),
 });
 export type CityGuide = z.infer<typeof CityGuideSchema>;
 type GuideSpot = CityGuide["spots"][number];
 
 export const CityGuidesEnvelopeSchema = z.object({ ok: z.literal(true), data: z.object({ cities: z.array(CityGuideSummarySchema) }) });
 export const CityGuideEnvelopeSchema = z.object({ ok: z.literal(true), data: CityGuideSchema });
+export const SpotPinsEnvelopeSchema = z.object({ ok: z.literal(true), data: z.object({ pins: z.array(PinSchema) }) });
 
 export const citySlugPattern = /^[a-z0-9-]{1,64}$/;
 
@@ -26,6 +33,8 @@ export const cityPath = (slug: string) => `/cities/${slug}`;
 
 // The width the app's spot cards load at 2x, so the site reuses variants that already count against the transformations cap.
 const photoURL = (key: string) => `${site.photos}/cdn-cgi/image/width=720,fit=cover,format=auto/${key}`;
+// The app's map pin at 2x, for the same reason.
+const pinURL = (key: string) => `${site.photos}/cdn-cgi/image/width=96,fit=cover,format=auto/${key}`;
 const shareURL = (key: string) => `${site.photos}/cdn-cgi/image/width=1200,height=630,fit=cover,format=jpeg/${key}`;
 
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
@@ -38,6 +47,27 @@ const countryName = (code: string) => {
 };
 
 const spotCount = (count: number) => (count === 1 ? "1 spot" : `${count} spots`);
+
+/** The map's pins as GeoJSON, with every URL made here so the map's script only draws. */
+export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[] })[]): Pins {
+  return {
+    type: "FeatureCollection",
+    features: pins.map((pin) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [pin.longitude, pin.latitude] },
+      properties: {
+        id: pin.id,
+        title: pin.title,
+        meta: [kindTitles[pin.kind], pin.obstacles?.join(", ")].filter(Boolean).join(" · "),
+        pin: pin.cover ? pinURL(pin.cover.key) : null,
+        photo: pin.cover ? photoURL(pin.cover.key) : null,
+        color: kindColors[pin.kind],
+      },
+    })),
+  };
+}
+
+const mapSection = (pinsPath: string) => `<div class="map" id="map" data-pins="${escapeHTML(pinsPath)}" hidden></div>`;
 
 const spotLine = (spot: GuideSpot) => [kindTitles[spot.kind], spot.obstacles.join(", ")].filter(Boolean).join(" · ");
 
@@ -81,12 +111,14 @@ export function cityPage(guide: CityGuide) {
       numberOfItems: guide.spots.length,
       itemListElement: guide.spots.map((spot, index) => ({ "@type": "ListItem", position: index + 1, name: spot.title, url: `${site.origin}/spots/${spot.id}` })),
     },
-    body: `<h1>Skate spots in ${name}</h1>
+    map: true,
+    body: `<p class="back"><a href="/cities">← All cities</a></p>
+<h1>Skate spots in ${name}</h1>
 <p class="meta">${escapeHTML(count)} in ${name}, ${escapeHTML(countryName(guide.countryCode))}, each checked by a local who skates the city.</p>
+${mapSection(`${cityPath(guide.slug)}/pins.json`)}
 ${grid}
 ${list}
-${installCall}
-<p class="meta"><a href="/cities">All cities</a></p>`,
+${installCall}`,
   });
 }
 
@@ -105,8 +137,10 @@ export function citiesPage(cities: CityGuideSummary[]) {
       numberOfItems: cities.length,
       itemListElement: cities.map((city, index) => ({ "@type": "ListItem", position: index + 1, name: `Skate spots in ${city.name}`, url: `${site.origin}${cityPath(city.slug)}` })),
     },
+    map: true,
     body: `<h1>Skate spots by city</h1>
 <p class="meta">Every city on ${site.name}, each checked by a local who skates it.</p>
+${mapSection("/cities/pins.json")}
 <ul class="places">
 ${cities.map((city) => `<li><a href="${cityPath(escapeHTML(city.slug))}"><b>${escapeHTML(city.name)}</b><span>${escapeHTML(`${countryName(city.countryCode)} · ${spotCount(city.spotCount)}`)}</span></a></li>`).join("\n")}
 </ul>

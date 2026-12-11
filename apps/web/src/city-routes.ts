@@ -1,8 +1,9 @@
 import { site } from "../site/site.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
-import { citiesPage, citiesSitemap, CityGuideEnvelopeSchema, CityGuidesEnvelopeSchema, cityPage } from "./cities.ts";
+import { citiesPage, citiesSitemap, CityGuideEnvelopeSchema, CityGuidesEnvelopeSchema, cityPage, pinsGeoJSON, SpotPinsEnvelopeSchema } from "./cities.ts";
 
 export const cityPagePath = /^\/cities\/([a-z0-9-]{1,64})\/?$/;
+export const cityPinsPath = /^\/cities\/(?:([a-z0-9-]{1,64})\/)?pins\.json$/;
 export const citySitemapPath = "/sitemap-cities.xml";
 
 const pageSeconds = 300;
@@ -25,7 +26,22 @@ export async function cityPageResponse(env: WorkerEnv, url: URL, slug: string, v
     return failed(error);
   }
   if (!guide) return notFound(env, url);
-  return new Response(cityPage(guide), { headers: pageHeaders(pageSeconds, { index: true, imageOrigins: [site.photos] }) });
+  return new Response(cityPage(guide), { headers: pageHeaders(pageSeconds, { index: true, map: true, imageOrigins: [site.photos] }) });
+}
+
+const pinsResponse = (pins: Parameters<typeof pinsGeoJSON>[0]) =>
+  Response.json(pinsGeoJSON(pins), { headers: { "Cache-Control": `public, max-age=${pageSeconds}`, "X-Robots-Tag": "noindex" } });
+
+/** The map's pins: one city's spots, or every public spot. */
+export async function cityPinsResponse(env: WorkerEnv, slug: string | undefined, visitor: string | null) {
+  try {
+    if (slug === undefined) return pinsResponse((await readAPI(env, "/v1/spot-pins", visitor, SpotPinsEnvelopeSchema))?.pins ?? []);
+    const guide = await readAPI(env, `/v1/city-guides/${slug}`, visitor, CityGuideEnvelopeSchema);
+    if (!guide) return Response.json({ type: "FeatureCollection", features: [] }, { status: 404, headers: { "Cache-Control": `public, max-age=${pageSeconds}` } });
+    return pinsResponse(guide.spots);
+  } catch (error) {
+    return failed(error);
+  }
 }
 
 /** The cities index and the sitemap of every city page, both from the API's list. */
@@ -39,5 +55,5 @@ export async function cityGuidesResponse(env: WorkerEnv, url: URL, visitor: stri
   if (url.pathname === citySitemapPath) {
     return new Response(citiesSitemap(cities), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": `public, max-age=${pageSeconds}` } });
   }
-  return new Response(citiesPage(cities), { headers: pageHeaders(pageSeconds, { index: true }) });
+  return new Response(citiesPage(cities), { headers: pageHeaders(pageSeconds, { index: true, map: true, imageOrigins: [site.photos] }) });
 }

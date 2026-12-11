@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import config from "../wrangler.jsonc";
 import { layOutSpotCard, spotCardTile } from "../site/spot-card-layout.ts";
+import type { Pins } from "../map/pins.ts";
 import type { CityGuide, CityGuideSummary } from "../src/cities.ts";
 import { analyticsPath, cardImagePath, checkAPIHealth, createHandler, markdownTwins, type SpotCard, type WorkerEnv } from "../src/handler.ts";
 
@@ -22,8 +23,8 @@ const guide: CityGuide = {
   name: "London",
   countryCode: "GB",
   spots: [
-    { id: card.id, title: "Southbank Undercroft", kind: "plaza", cover: card.cover, obstacles: ["ledges", "banks"] },
-    { id: "bare", title: "Stockwell <Bench>", kind: "street", cover: null, obstacles: [] },
+    { id: card.id, title: "Southbank Undercroft", kind: "plaza", cover: card.cover, obstacles: ["ledges", "banks"], latitude: 51.5065, longitude: -0.1167 },
+    { id: "bare", title: "Stockwell <Bench>", kind: "street", cover: null, obstacles: [], latitude: 51.47, longitude: -0.12 },
   ],
 };
 
@@ -59,6 +60,7 @@ function fakes(cards: Record<string, SpotCard | "error">, guides: { cities?: Cit
       async fetch(request) {
         apiCalls.push(request);
         const path = new URL(request.url).pathname;
+        if (path === "/v1/spot-pins") return Response.json({ ok: true, data: { pins: guide.spots.map(({ obstacles: _, ...pin }) => pin) } });
         if (path === "/v1/city-guides") {
           if (guides.cities === "error") return new Response("boom", { status: 500 });
           return Response.json({ ok: true, data: { cities: guides.cities ?? [] } });
@@ -194,7 +196,7 @@ describe("the site's Worker", () => {
   test("a spot page links to its city's page when the API names the city's slug", async () => {
     const { env } = fakes({ [card.id]: { ...card, citySlug: "london" }, bare: { ...card, id: "bare", city: null, citySlug: null } });
     const html = await (await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`), env, context())).text();
-    expect(html).toContain('<a href="/cities/london">More spots in London</a>');
+    expect(html).toContain('<p class="back"><a href="/cities/london">← Skate spots in London</a></p>');
     const bare = await (await createHandler()(new Request("https://openskatemap.app/spots/bare"), env, context())).text();
     expect(bare).not.toContain("/cities/");
     expect(bare).toContain('content="Southbank Undercroft, a plaza skate spot. See photos');
@@ -306,8 +308,12 @@ describe("the site's Worker", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("x-robots-tag")).toBeNull();
     expect(response.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
-    expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data: https://images.openskatemap.app;");
-    expect(response.headers.get("content-security-policy")).not.toContain("unsafe-inline");
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain("img-src 'self' data: blob: https://images.openskatemap.app; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
+    expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect(html).toContain('<p class="back"><a href="/cities">← All cities</a></p>');
+    expect(html).toContain('<div class="map" id="map" data-pins="/cities/london/pins.json" hidden></div>');
+    expect(html).toContain('<script type="module" src="/maps/city-map.js"></script>');
     expect(html).toContain("<title>London Skate Spots: Street Spots Map | OpenSkateMap</title>");
     expect(html).toContain('<link rel="canonical" href="https://openskatemap.app/cities/london">');
     expect(html).toContain("<h1>Skate spots in London</h1>");
@@ -322,6 +328,30 @@ describe("the site's Worker", () => {
     expect(jsonLd.itemListElement[1]).toEqual({ "@type": "ListItem", position: 2, name: "Stockwell <Bench>", url: "https://openskatemap.app/spots/bare" });
     expect(html).not.toContain("<Bench>");
     expect(apiCalls[0]?.headers.get("cf-connecting-ip")).toBe("203.0.113.7");
+  });
+
+  test("the map's pins are GeoJSON with every URL made by the Worker; a city's, or every public spot's", async () => {
+    const { env, apiCalls } = fakes({}, { guides: [guide] });
+    const city = await createHandler()(new Request("https://openskatemap.app/cities/london/pins.json"), env, context());
+    const pins = (await city.json()) as Pins;
+    expect(city.headers.get("x-robots-tag")).toBe("noindex");
+    expect(pins.features[0]).toEqual({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-0.1167, 51.5065] },
+      properties: {
+        id: card.id,
+        title: "Southbank Undercroft",
+        meta: "Plaza · ledges, banks",
+        pin: "https://images.openskatemap.app/cdn-cgi/image/width=96,fit=cover,format=auto/photos/cover.jpg",
+        photo: "https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg",
+        color: "#bf5af2",
+      },
+    });
+    expect(pins.features[1]?.properties).toMatchObject({ pin: null, photo: null, meta: "Street", color: "#0a84ff" });
+    const every = (await (await createHandler()(new Request("https://openskatemap.app/cities/pins.json"), env, context())).json()) as Pins;
+    expect(every.features).toHaveLength(2);
+    expect(apiCalls.map((request) => new URL(request.url).pathname)).toEqual(["/v1/city-guides/london", "/v1/spot-pins"]);
+    expect((await createHandler()(new Request("https://openskatemap.app/cities/atlantis/pins.json"), env, context())).status).toBe(404);
   });
 
   test("an unknown city is a 404; a trailing slash goes to the page's one address", async () => {

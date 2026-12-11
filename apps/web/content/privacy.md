@@ -35,7 +35,7 @@ We don't use advertising or track you across other apps and websites, we don't s
 ## Who sees what
 
 - **Everyone signed in to OpenSkateMap** sees approved spots and their photos with the credit you entered, and how many skaters voted each spot up or down; your public profile (name, @username, avatar, bio, handles, when you joined, how many spots you submitted and got approved, your cities, and your role if you're a curator); and your name on the spots you added.
-- **Anyone on openskatemap.app**, and search engines, see each city's page: its approved public spots with their names, kinds, cover photos and what's there to skate, without the photos' credits. Not where a spot is, its description or who added it. Private spots and spots waiting for review never appear there.
+- **Anyone on openskatemap.app**, and search engines, see the city pages: approved public spots on a map, where the app shows them, with their names, kinds, cover photos and what's there to skate, without the photos' credits. Not a spot's description or who added it. Private spots and spots waiting for review never appear there.
 - **Anyone with a link to a spot**, and the apps that preview links (Messages, WhatsApp, Telegram, X and others), see that spot's name, kind, city and cover photo on openskatemap.app, without the photo's credit. These spot pages ask search engines not to list them.
 - **People in a collection with you** see it, its spots (including private spots added to it), your name and who else is in it. Its owner and admins also see who's invited (the @username, or the email address typed) and who asked to join.
 - **Anyone signed in with the link to a public collection** sees it, its spots and your name, and your public collections are listed on your profile.

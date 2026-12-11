@@ -4,9 +4,20 @@ export type ShareImage = { url: string; alt: string; width?: number; height?: nu
 
 export const shareImageSize = { width: 1200, height: 630 } as const;
 
-/** Pages that show spot photos also allow images from the photo host; nothing else widens. */
-export function securityHeaders(options: { imageOrigins?: readonly string[] } = {}) {
-  const images = ["'self'", "data:", ...(options.imageOrigins ?? [])].join(" ");
+const tiles = "https://tiles.openfreemap.org";
+
+/** The map's worker is a module of its own, so it carries its own policy: it only fetches tiles and glyphs. */
+export const mapWorkerPolicy = `default-src 'none'; connect-src ${tiles}`;
+
+/**
+ * Pages that show spot photos also allow images from the photo host. Map pages also allow, and only they:
+ * MapLibre's stylesheet ('self' in style-src), our map module and MapLibre's ('self' in script-src), its tile worker
+ * ('self' in worker-src), the pins and OpenFreeMap's style, tiles, glyphs and sprites (connect-src), and the images
+ * MapLibre decodes from blobs (blob: in img-src). Never unsafe-inline or unsafe-eval.
+ */
+export function securityHeaders(options: { imageOrigins?: readonly string[]; map?: boolean } = {}) {
+  const images = ["'self'", "data:", ...(options.map ? ["blob:"] : []), ...(options.imageOrigins ?? [])].join(" ");
+  const map = options.map ? `; script-src 'self'; worker-src 'self'; connect-src 'self' ${tiles}` : "";
   return {
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
@@ -14,7 +25,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[] } = 
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Content-Security-Policy": `default-src 'none'; style-src '${pageStylesheet.hash}'; img-src ${images}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "Content-Security-Policy": `default-src 'none'; style-src '${pageStylesheet.hash}'${options.map ? " 'self'" : ""}; img-src ${images}${map}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   } as const;
 }
 
@@ -22,7 +33,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[] } = 
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-/X3hVf5wpxkt2lyU0HN11FblwnjHnWW9RcdDjNzeD3c=", text: `
+export const pageStylesheet = { hash: "sha256-gjWEOgcu+RIkr2Zb6yzcxTf7GEZ4EmuhXm0bsdZ6U1s=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -60,6 +71,19 @@ footer a { color: var(--muted); }
 .places b { font-weight: 600; }
 .cta { margin: 40px 0 0; padding: 8px 0 0; border-top: 1px solid var(--rule); }
 .cta h2 { margin-top: 24px; }
+body { overflow-x: clip; }
+.back { margin: 8px 0 0; font-size: 15px; }
+.back a { color: var(--muted); text-decoration: none; }
+.map { display: block; width: min(1080px, 100vw); height: min(64vh, 560px); margin: 20px 0 8px calc(50% - min(540px, 50vw)); background: var(--rule); }
+.map[hidden] { display: none; }
+@media (min-width: 1100px) { .map { border-radius: 18px; overflow: hidden; } }
+.pin { display: block; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #ddd; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28); cursor: pointer; overflow: hidden; }
+.pin img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pin-card { display: block; width: 200px; color: #111; text-decoration: none; font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+.pin-card img { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: 8px; margin: 0 0 8px; }
+.pin-card b { display: block; }
+.pin-card span { display: block; color: #6b6b6b; font-size: 13px; }
+.maplibregl-popup-content { border-radius: 14px; padding: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
 .button { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; text-decoration: none; margin: 0 0 16px; }
 ` };
 
@@ -97,6 +121,7 @@ export function layout(options: {
   markdownTwin?: string;
   noindex?: boolean;
   jsonLd?: object;
+  map?: boolean;
 }) {
   const alternate = options.markdownTwin
     ? `<link rel="alternate" type="text/markdown" href="${options.markdownTwin}">`
@@ -111,7 +136,7 @@ export function layout(options: {
 <meta name="description" content="${escapeHTML(options.description)}">
 ${options.noindex ? '<meta name="robots" content="noindex">\n' : ""}${shareTags(options)}
 ${options.url === undefined ? "" : `<link rel="canonical" href="${escapeHTML(options.url)}">\n`}${alternate}${options.jsonLd === undefined ? "" : `<script type="application/ld+json">${JSON.stringify(options.jsonLd).replaceAll("<", "\\u003c")}</script>\n`}
-<style>${pageStylesheet.text}</style>
+${options.map ? '<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script type="module" src="/maps/city-map.js"></script>\n' : ""}<style>${pageStylesheet.text}</style>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" href="/favicon.png" sizes="96x96">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">

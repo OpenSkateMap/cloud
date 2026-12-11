@@ -17,8 +17,8 @@ export async function readAPI<T>(env: WorkerEnv, path: string, visitor: string |
   return schema.parse(await response.json()).data;
 }
 
-export const pageHeaders = (seconds: number, options: { index?: boolean; imageOrigins?: readonly string[] } = {}) => ({
-  ...securityHeaders(options),
+export const pageHeaders = (seconds: number, options: { index?: boolean; map?: boolean; imageOrigins?: readonly string[] } = {}) => ({
+  ...securityHeaders({ ...(options.map && { map: true }), ...(options.imageOrigins && { imageOrigins: options.imageOrigins }) }),
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": `public, max-age=${seconds}`,
   ...(options.index ? {} : { "X-Robots-Tag": "noindex" }),

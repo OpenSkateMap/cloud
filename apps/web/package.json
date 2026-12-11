@@ -7,7 +7,7 @@
     "dev": "bun run build && wrangler dev",
     "build": "bun run scripts/build-pages.ts",
     "deploy": "bun run build && wrangler deploy",
-    "typecheck": "wrangler types worker-configuration.d.ts > /dev/null && tsc -p tsconfig.json",
+    "typecheck": "wrangler types worker-configuration.d.ts > /dev/null && tsc -p tsconfig.json && tsc -p map/tsconfig.json",
     "test": "bun test ./test"
   },
   "devDependencies": {
@@ -16,6 +16,7 @@
     "wrangler": "4.162.0"
   },
   "dependencies": {
+    "maplibre-gl": "^6.20.0",
     "zod": "^4.6.7"
   }
 }

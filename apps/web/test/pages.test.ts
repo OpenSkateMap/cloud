@@ -38,6 +38,10 @@ describe("buildPages", () => {
         "fonts/InterDisplay-Bold.ttf",
         "fonts/InterDisplay-Regular.ttf",
         "fonts/OFL.txt",
+        "maps/city-map.js",
+        "maps/maplibre-gl.css",
+        "maps/maplibre-gl.mjs",
+        "maps/maplibre-gl-worker.mjs",
         "404.html",
         "_headers",
         "_redirects",
@@ -171,6 +175,15 @@ describe("buildPages", () => {
     expect(html).toContain(`<meta name="twitter:title" content="${home.title}">`);
     expect(html).toContain('<meta property="og:locale" content="en_US">');
     expect(html).toMatch(/<meta name="twitter:image" content="https:\/\/openskatemap\.app\/cards\/home\.[0-9a-f]{10}\.jpg">/);
+    await rm(directory, { recursive: true });
+  });
+
+  test("the map's worker has its own policy, which only fetches tiles, and the map files aren't cached for good", async () => {
+    const { directory, read } = await build();
+    const headers = await read("_headers");
+    expect(headers).toContain("/maps/maplibre-gl-worker.mjs\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; connect-src https://tiles.openfreemap.org\n");
+    expect(headers).toContain("/maps/*\n  Cache-Control: public, max-age=3600");
+    expect(await read("maps/city-map.js")).toContain("tiles.openfreemap.org/styles/");
     await rm(directory, { recursive: true });
   });
 

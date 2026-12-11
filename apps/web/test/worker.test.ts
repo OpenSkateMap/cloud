@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import config from "../wrangler.jsonc";
 import { layOutSpotCard, spotCardTile } from "../site/spot-card-layout.ts";
 import type { CityGuide, CityGuideSummary } from "../src/cities.ts";
-import { analyticsPath, cardImagePath, checkAPIHealth, createHandler, markdownTwins, type SpotCard, type WorkerEnv } from "../src/index.ts";
+import { analyticsPath, cardImagePath, checkAPIHealth, createHandler, markdownTwins, type SpotCard, type WorkerEnv } from "../src/handler.ts";
 
 const card: SpotCard = {
   id: "0199d3c4-7a51-7b20-9f6e-2b8f0c1d4e5a",

@@ -11,6 +11,7 @@ import { rateLimitByIp } from "./middleware/rate-limit.ts";
 import { auth } from "./routes/auth.ts";
 import { checks } from "./routes/checks.ts";
 import { cities } from "./routes/cities.ts";
+import { cityGuides } from "./routes/city-guides.ts";
 import { clips } from "./routes/clips.ts";
 import { collections } from "./routes/collections.ts";
 import { connect } from "./routes/connect.ts";
@@ -52,6 +53,11 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
     maxSize: 256 * 1024,
     onError: (c) => respondError(c, { code: "validation_failed", message: "The request body is too large" }),
   });
+  // The API is for apps and agents, never a search result.
+  app.use("*", async (c, next) => {
+    await next();
+    c.res.headers.set("X-Robots-Tag", "noindex");
+  });
   app.use("/v1/*", apiHeaders);
   app.use("/v1/*", rateLimitByIp("ADDRESS_LIMITER"));
   app.use("/v1/*", except(["/v1/photos/*", "/v1/clips/*"], limitBody));
@@ -67,6 +73,7 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   app.route("/", spots);
   app.route("/", spotCards);
   app.route("/", cities);
+  app.route("/", cityGuides);
   app.route("/", submissions);
   app.route("/", videos);
   app.route("/", votes);

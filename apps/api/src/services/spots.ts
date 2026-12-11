@@ -188,6 +188,7 @@ export async function spotCard(db: Database, id: string): Promise<SpotCard | und
       title: spot.title,
       kind: spot.kind,
       city: city.name,
+      citySlug: city.slug,
       version: spot.version,
       cover: indexColumns.cover,
     })

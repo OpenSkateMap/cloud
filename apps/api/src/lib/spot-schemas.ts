@@ -40,11 +40,38 @@ export const SpotCardSchema = z
     title: z.string(),
     kind: SpotKindSchema,
     city: z.string().nullable().openapi({ description: "The city's name; null outside every city" }),
+    citySlug: z.string().nullable().optional().openapi({ description: "The city's slug, for its page on the website; null outside every city" }),
     cover: SpotCoverSchema.nullable(),
     version: z.int().openapi({ description: "Changes whenever the spot does; part of the card image's URL" }),
   })
   .strict()
   .openapi("SpotCard");
+
+export const CityGuideSummarySchema = z
+  .object({ slug: z.string(), name: z.string(), countryCode: z.string(), spotCount: z.int().min(1) })
+  .strict()
+  .openapi("CityGuideSummary");
+
+export const CityGuideSpotSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    kind: SpotKindSchema,
+    cover: SpotCoverSchema.nullable(),
+    obstacles: z.array(z.string()).openapi({ description: "What's there to skate (ledges, rails, …)" }),
+  })
+  .strict()
+  .openapi("CityGuideSpot");
+
+export const CityGuideSchema = z
+  .object({
+    slug: z.string(),
+    name: z.string(),
+    countryCode: z.string(),
+    spots: z.array(CityGuideSpotSchema).openapi({ description: "Published public spots, those with a photo first, then by name" }),
+  })
+  .strict()
+  .openapi("CityGuide");
 
 export const SpotIndexRowSchema = z
   .object({
@@ -294,6 +321,8 @@ export type SpotCheck = z.infer<typeof SpotCheckSchema>;
 export type SpotCheckDraft = z.infer<typeof SpotCheckDraftSchema>;
 
 export type SpotCard = z.infer<typeof SpotCardSchema>;
+export type CityGuideSummary = z.infer<typeof CityGuideSummarySchema>;
+export type CityGuide = z.infer<typeof CityGuideSchema>;
 
 export const ReviewerRoleSchema = z.enum(["curator", "owner"]).openapi("ReviewerRole", {
   description: "Why it's in your queue: curator, a city you review (or an admin); owner, a change someone suggested to a spot you added",

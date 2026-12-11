@@ -16,4 +16,7 @@ export const PUBLIC_OPERATIONS = new Set([
   "getSpotCard",
   // Every city's name and boundary, open data under the ODbL; read from `city` alone, never stored places or submissions.
   "getCityBoundaries",
+  // The website's city pages: published public spots' name, kind, cover and obstacles only (`CityGuideSpotSchema` is strict).
+  "getCityGuides",
+  "getCityGuide",
 ]);

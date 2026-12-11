@@ -5,6 +5,7 @@ import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.t
 import { cardFonts } from "./fonts.ts";
 import { landingPolicy, layout, securityHeaders, shareTags } from "./layout.ts";
 import { documents } from "./documents.ts";
+import { home as homeCopy } from "./home.ts";
 import { contactText, site } from "./site.ts";
 
 const contentDirectory = path.join(import.meta.dirname, "../content");
@@ -19,8 +20,6 @@ export async function documentMarkdown(slug: string, contact: string = site.cont
   const source = await readFile(path.join(contentDirectory, `${slug}.md`), "utf8");
   return source.replaceAll("{{contact}}", contactText(contact));
 }
-
-const homeDescription = "The street spots in your city on one map, checked by locals who skate them.";
 
 const contentSignal = "search=yes, ai-input=yes, ai-train=yes";
 const aiCrawlers = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot"];
@@ -38,7 +37,7 @@ Sitemap: ${site.origin}/sitemap-index.xml
 
 function withShareTags(html: string, card: { url: string; alt: string }) {
   if (!html.includes("</head>")) throw new Error("The landing page has no </head> to put its share tags in");
-  return html.replace("</head>", `${shareTags({ title: site.name, description: homeDescription, card, url: `${site.origin}/` })}\n<link rel="alternate" type="text/markdown" href="/index.md">\n</head>`);
+  return html.replace("</head>", `${shareTags({ title: homeCopy.title, description: homeCopy.description, card, url: `${site.origin}/` })}\n<link rel="alternate" type="text/markdown" href="/index.md">\n</head>`);
 }
 
 export async function buildPages(directory: string, options: { home: string; contact?: string }) {
@@ -55,10 +54,11 @@ export async function buildPages(directory: string, options: { home: string; con
   // One text for agents: llms.txt, and the home page's Markdown twin.
   const llms = `# ${site.name}
 
-> ${homeDescription} Free on iPhone.
+> ${homeCopy.description}
 
 - [Join the beta on TestFlight](${site.testFlight})
 - [Source code on GitHub](${site.github})
+- [Skate spots by city](${site.origin}/cities)
 
 ## Pages
 
@@ -115,8 +115,11 @@ ${documents.map((document) => `- [${document.title}](${site.origin}/${document.s
       2,
     )}\n`,
     // Served by path: Apple fetches the association file without an extension.
+    // Permanent, so search engines keep one address per page; the assets' own html_handling redirects answer 307.
     _redirects: `/.well-known/apple-app-site-association /apple-app-site-association.json 200
 /collections/* /collection 200
+/index.html / 301
+${documents.flatMap(({ slug }) => [`/${slug}/ /${slug} 301`, `/${slug}.html /${slug} 301`]).join("\n")}
 `,
     "404.html": layout({
       title: `Not found · ${site.name}`,

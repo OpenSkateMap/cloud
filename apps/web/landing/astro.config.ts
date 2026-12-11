@@ -11,7 +11,8 @@ export default defineConfig({
   trailingSlash: "ignore",
   devToolbar: { enabled: false },
   markdown: { syntaxHighlight: false },
-  integrations: [sitemap({ customPages: documents.map((document) => `https://openskatemap.app/${document.slug}`) })],
+  // The Worker serves the city pages' sitemap from the API's list of cities.
+  integrations: [sitemap({ customPages: documents.map((document) => `https://openskatemap.app/${document.slug}`), customSitemaps: ["https://openskatemap.app/sitemap-cities.xml"] })],
   // The stylesheet is inlined so nothing blocks the first paint; security.csp hashes it into the page's <meta> policy.
   build: { format: "directory", assets: "assets", inlineStylesheets: "always" },
   vite: { build: { assetsInlineLimit: 0 } },

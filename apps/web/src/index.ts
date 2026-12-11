@@ -1,16 +1,14 @@
 import { z } from "zod";
 import { prefersMarkdown } from "./accept.ts";
 import { cardFonts } from "../site/fonts.ts";
-import { escapeHTML, landingPolicy, layout, securityHeaders, type ShareImage } from "../site/layout.ts";
+import { escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
+import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
+import { cityGuidesResponse, cityPagePath, cityPageResponse, citySitemapPath } from "./city-routes.ts";
 import { composeSpotCard } from "./spot-card.ts";
 
-export type WorkerEnv = {
-  ASSETS: { fetch(request: Request): Promise<Response> };
-  API: { fetch(request: Request): Promise<Response> };
-  IMAGES: Pick<ImagesBinding, "input" | "text">;
-};
+export type { WorkerEnv };
 
 export type HandlerOptions = {
   cache?: Pick<Cache, "match" | "put"> | undefined;
@@ -22,6 +20,7 @@ export const SpotCardSchema = z.strictObject({
   title: z.string(),
   kind: z.enum(spotKinds),
   city: z.string().nullable(),
+  citySlug: z.string().nullable().optional(),
   cover: z.strictObject({ key: z.string(), width: z.int(), height: z.int(), thumbhash: z.string() }).nullable(),
   version: z.int(),
 });
@@ -39,21 +38,19 @@ export const cardImagePath = (card: Pick<SpotCard, "id" | "version">) => `/cards
 
 const placeLine = (card: SpotCard) => (card.city ? `${kindTitles[card.kind]} in ${card.city}` : `A ${kindTitles[card.kind].toLowerCase()} spot`);
 
-async function fetchCard(env: WorkerEnv, id: string, visitor: string | null): Promise<SpotCard | undefined> {
-  // The visitor's address goes along, so the API's per-address limit counts them, not this Worker.
-  const request = new Request(`${site.api}/v1/spots/${encodeURIComponent(id)}/card`, { headers: visitor ? { "cf-connecting-ip": visitor } : {} });
-  const response = await env.API.fetch(request);
-  if (response.status === 404) return undefined;
-  if (!response.ok) throw new Error(`The API answered ${response.status}`);
-  return CardEnvelopeSchema.parse(await response.json()).data;
-}
+const kindWords = { street: "street", park: "park", diy: "DIY", plaza: "plaza" } as const satisfies Record<SpotCard["kind"], string>;
+
+export const spotDescription = (card: SpotCard) =>
+  `${card.title}, a ${kindWords[card.kind]} skate spot${card.city ? ` in ${card.city}` : ""}. See photos and what's there to skate in ${site.name}.`;
+
+const fetchCard = (env: WorkerEnv, id: string, visitor: string | null) => readAPI(env, `/v1/spots/${encodeURIComponent(id)}/card`, visitor, CardEnvelopeSchema);
 
 function spotPage(card: SpotCard) {
   const share: ShareImage = { url: `${site.origin}${cardImagePath(card)}`, alt: `${card.title}: ${placeLine(card)}. Shared on ${site.name}.` };
   const meta = [kindTitles[card.kind], card.city].filter(Boolean).join(" · ");
   return layout({
     title: `${card.title} on ${site.name}`,
-    description: `${placeLine(card)}, shared on ${site.name}.`,
+    description: spotDescription(card),
     card: share,
     url: `${site.origin}/spots/${card.id}`,
     noindex: true,
@@ -61,7 +58,7 @@ function spotPage(card: SpotCard) {
 <p class="meta">${escapeHTML(meta)}</p>
 <img class="card" src="${cardImagePath(card)}" width="1200" height="630" alt="${escapeHTML(share.alt)}">
 <p class="lede">Open this link on an iPhone with ${site.name} to see where it is</p>
-<p class="soon">Coming to the App Store soon</p>`,
+<p class="soon">Coming to the App Store soon</p>${card.city && card.citySlug ? `\n<p><a href="/cities/${escapeHTML(card.citySlug)}">More spots in ${escapeHTML(card.city)}</a></p>` : ""}`,
   });
 }
 
@@ -81,17 +78,10 @@ export function connectPage(rawCode: string) {
   });
 }
 
-const pageHeaders = (seconds: number) => ({
-  ...securityHeaders(),
-  "Content-Type": "text/html; charset=utf-8",
-  "Cache-Control": `public, max-age=${seconds}`,
-  "X-Robots-Tag": "noindex",
-});
-
-async function genericSpotPage(env: WorkerEnv, url: URL, seconds: number) {
+async function genericSpotPage(env: WorkerEnv, url: URL, seconds: number, status: 200 | 404) {
   const page = await env.ASSETS.fetch(new Request(new URL("/spot", url)));
   if (!page.ok) return new Response("This page is unavailable right now", { status: 503, headers: { "Cache-Control": "no-store" } });
-  return new Response(page.body, { status: 200, headers: pageHeaders(seconds) });
+  return new Response(page.body, { status, headers: pageHeaders(seconds) });
 }
 
 async function respondToSpotPage(env: WorkerEnv, request: Request, url: URL, id: string) {
@@ -100,9 +90,9 @@ async function respondToSpotPage(env: WorkerEnv, request: Request, url: URL, id:
     card = await fetchCard(env, id, request.headers.get("cf-connecting-ip"));
   } catch (error) {
     console.error("Spot card lookup failed", { name: error instanceof Error ? error.name : typeof error });
-    return genericSpotPage(env, url, 0);
+    return genericSpotPage(env, url, 0, 200);
   }
-  if (!card) return genericSpotPage(env, url, cacheSeconds.page);
+  if (!card) return genericSpotPage(env, url, cacheSeconds.page, 404);
   return new Response(spotPage(card), { headers: pageHeaders(cacheSeconds.page) });
 }
 
@@ -185,17 +175,24 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
     }
     const page = spotPagePath.exec(url.pathname);
     const image = cardPath.exec(url.pathname);
-    if (!page && !image) return serveStatic(env, request, url);
+    const city = cityPagePath.exec(url.pathname);
+    const cityList = url.pathname === "/cities" || url.pathname === "/cities/" || url.pathname === citySitemapPath;
+    if (!page && !image && !city && !cityList) return serveStatic(env, request, url);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
+    if (url.pathname.length > 1 && url.pathname.endsWith("/") && (city || cityList)) {
+      return new Response(null, { status: 301, headers: { Location: url.pathname.slice(0, -1), "Cache-Control": `public, max-age=${cacheSeconds.card}` } });
+    }
+    const visitor = request.headers.get("cf-connecting-ip");
     // The path alone keys the cache: a query string would otherwise force a fresh API call and Images render per request.
     const key = new Request(new URL(url.pathname, url.origin), { method: "GET" });
     let response = await cache?.match(key);
     if (!response) {
-      response = page?.[1]
-        ? await respondToSpotPage(env, request, url, page[1])
-        : await respondToCard(env, request, url, image?.[1] ?? "", Number(image?.[2]), Number(image?.[3]), fetchPhoto);
+      if (page?.[1]) response = await respondToSpotPage(env, request, url, page[1]);
+      else if (image) response = await respondToCard(env, request, url, image[1] ?? "", Number(image[2]), Number(image[3]), fetchPhoto);
+      else if (city?.[1]) response = await cityPageResponse(env, url, city[1], visitor);
+      else response = await cityGuidesResponse(env, url, visitor);
       if (cache && /\bmax-age=[1-9]/.test(response.headers.get("Cache-Control") ?? "")) ctx.waitUntil(cache.put(key, response.clone()));
     }
     return request.method === "HEAD" ? new Response(null, response) : response;

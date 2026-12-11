@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import config from "../wrangler.jsonc";
 import { layOutSpotCard, spotCardTile } from "../site/spot-card-layout.ts";
+import type { CityGuide, CityGuideSummary } from "../src/cities.ts";
 import { analyticsPath, cardImagePath, checkAPIHealth, createHandler, markdownTwins, type SpotCard, type WorkerEnv } from "../src/index.ts";
 
 const card: SpotCard = {
@@ -16,7 +17,17 @@ type Draw = { kind: "image" | "text"; label: string; transforms: ImageTransform[
 
 type FakeTransformer = ImageTransformer & { label: string; transforms: ImageTransform[] };
 
-function fakes(cards: Record<string, SpotCard | "error">) {
+const guide: CityGuide = {
+  slug: "london",
+  name: "London",
+  countryCode: "GB",
+  spots: [
+    { id: card.id, title: "Southbank Undercroft", kind: "plaza", cover: card.cover, obstacles: ["ledges", "banks"] },
+    { id: "bare", title: "Stockwell <Bench>", kind: "street", cover: null, obstacles: [] },
+  ],
+};
+
+function fakes(cards: Record<string, SpotCard | "error">, guides: { cities?: CityGuideSummary[] | "error"; guides?: CityGuide[] } = {}) {
   const apiCalls: Request[] = [];
   const draws: Draw[] = [];
   const texts: { content: string; options: TextOptions }[] = [];
@@ -47,6 +58,15 @@ function fakes(cards: Record<string, SpotCard | "error">) {
     API: {
       async fetch(request) {
         apiCalls.push(request);
+        const path = new URL(request.url).pathname;
+        if (path === "/v1/city-guides") {
+          if (guides.cities === "error") return new Response("boom", { status: 500 });
+          return Response.json({ ok: true, data: { cities: guides.cities ?? [] } });
+        }
+        if (path.startsWith("/v1/city-guides/")) {
+          const found = guides.guides?.find((entry) => path.endsWith(`/${entry.slug}`));
+          return found ? Response.json({ ok: true, data: found }) : Response.json({ ok: false, error: { code: "not_found" } }, { status: 404 });
+        }
         const id = new URL(request.url).pathname.split("/")[3] ?? "";
         const found = cards[id];
         if (found === "error") return new Response("boom", { status: 500 });
@@ -82,8 +102,8 @@ const context = () => {
 const visitor = { headers: { "cf-connecting-ip": "203.0.113.7" } };
 
 describe("the site's Worker", () => {
-  test("runs only for spot pages, spot cards, connect links, the analytics proxy and pages with a Markdown twin; everything else stays static", () => {
-    expect(config.assets.run_worker_first).toEqual(["/spots/*", "/cards/spots/*", "/connect/*", `${analyticsPath}*`, ...Object.keys(markdownTwins)]);
+  test("runs only for spot pages, spot cards, city pages, connect links, the analytics proxy and pages with a Markdown twin; everything else stays static", () => {
+    expect(config.assets.run_worker_first).toEqual(["/spots/*", "/cards/spots/*", "/cities", "/cities/*", "/sitemap-cities.xml", "/connect/*", `${analyticsPath}*`, ...Object.keys(markdownTwins)]);
   });
 
   test("a connect link offers the app by its own scheme, uncached, under the strict policy", async () => {
@@ -138,7 +158,9 @@ describe("the site's Worker", () => {
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('<meta property="og:title" content="Southbank Undercroft on OpenSkateMap">');
-    expect(html).toContain('<meta property="og:description" content="Plaza in London, shared on OpenSkateMap.">');
+    expect(html).toContain(
+      '<meta property="og:description" content="Southbank Undercroft, a plaza skate spot in London. See photos and what\'s there to skate in OpenSkateMap.">',
+    );
     expect(html).toContain(`<meta property="og:image" content="https://openskatemap.app/cards/spots/${card.id}/42-2.jpg">`);
     expect(html).toContain(`<meta property="og:url" content="https://openskatemap.app/spots/${card.id}">`);
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
@@ -169,17 +191,28 @@ describe("the site's Worker", () => {
     expect(apiCalls).toHaveLength(1);
   });
 
+  test("a spot page links to its city's page when the API names the city's slug", async () => {
+    const { env } = fakes({ [card.id]: { ...card, citySlug: "london" }, bare: { ...card, id: "bare", city: null, citySlug: null } });
+    const html = await (await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`), env, context())).text();
+    expect(html).toContain('<a href="/cities/london">More spots in London</a>');
+    const bare = await (await createHandler()(new Request("https://openskatemap.app/spots/bare"), env, context())).text();
+    expect(bare).not.toContain("/cities/");
+    expect(bare).toContain('content="Southbank Undercroft, a plaza skate spot. See photos');
+  });
+
   test("an unknown or removed spot gets the generic page; an API failure too, but it isn't kept", async () => {
     const { env } = fakes({ broken: "error" });
     const cache = memoryCache();
     const handle = createHandler({ cache });
     const unknown = await handle(new Request("https://openskatemap.app/spots/gone"), env, context());
     expect(await unknown.text()).toBe("asset /spot");
+    expect(unknown.status).toBe(404);
     expect(unknown.headers.get("cache-control")).toBe("public, max-age=300");
     const ctx = context();
     const failed = await handle(new Request("https://openskatemap.app/spots/broken"), env, ctx);
     await ctx.settle();
     expect(await failed.text()).toBe("asset /spot");
+    expect(failed.status).toBe(200);
     expect(failed.headers.get("cache-control")).toBe("public, max-age=0");
     expect(cache.entries.has("https://openskatemap.app/spots/broken")).toBe(false);
   });
@@ -264,6 +297,64 @@ describe("the site's Worker", () => {
       { label: "/cards/spot/pill.png", transforms: [], options: layOutSpotCard({ name: bare.title, kind: bare.kind, city: bare.city }).pill },
     ]);
     expect(draws.filter((draw) => draw.kind === "text").at(-1)?.label).toBe("text:Plaza");
+  });
+
+  test("a city page lists its spots with photos first, links each, and can be indexed", async () => {
+    const { env, apiCalls } = fakes({}, { guides: [guide] });
+    const response = await createHandler()(new Request("https://openskatemap.app/cities/london", visitor), env, context());
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-robots-tag")).toBeNull();
+    expect(response.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
+    expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data: https://images.openskatemap.app;");
+    expect(response.headers.get("content-security-policy")).not.toContain("unsafe-inline");
+    expect(html).toContain("<title>London Skate Spots: Street Spots Map | OpenSkateMap</title>");
+    expect(html).toContain('<link rel="canonical" href="https://openskatemap.app/cities/london">');
+    expect(html).toContain("<h1>Skate spots in London</h1>");
+    expect(html).not.toContain('name="robots"');
+    expect(html).toContain(`<a href="/spots/${card.id}"><img src="https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg"`);
+    expect(html).toContain("<span>Plaza · ledges, banks</span>");
+    expect(html).toContain("Stockwell &lt;Bench&gt;");
+    expect(html.indexOf("Southbank Undercroft")).toBeLessThan(html.indexOf("Stockwell"));
+    expect(html).toContain('content="https://images.openskatemap.app/cdn-cgi/image/width=1200,height=630,fit=cover,format=jpeg/photos/cover.jpg"');
+    const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "null");
+    expect(jsonLd).toMatchObject({ "@type": "ItemList", numberOfItems: 2 });
+    expect(jsonLd.itemListElement[1]).toEqual({ "@type": "ListItem", position: 2, name: "Stockwell <Bench>", url: "https://openskatemap.app/spots/bare" });
+    expect(html).not.toContain("<Bench>");
+    expect(apiCalls[0]?.headers.get("cf-connecting-ip")).toBe("203.0.113.7");
+  });
+
+  test("an unknown city is a 404; a trailing slash goes to the page's one address", async () => {
+    const { env } = fakes({}, { guides: [guide] });
+    const unknown = await createHandler()(new Request("https://openskatemap.app/cities/atlantis"), env, context());
+    expect(unknown.status).toBe(404);
+    expect(await unknown.text()).toBe("asset /404");
+    for (const [from, to] of [["/cities/london/", "/cities/london"], ["/cities/", "/cities"]] as const) {
+      const moved = await createHandler()(new Request(`https://openskatemap.app${from}`), env, context());
+      expect(moved.status).toBe(301);
+      expect(moved.headers.get("location")).toBe(to);
+    }
+  });
+
+  test("the cities index and sitemap list every city with public spots; a failure isn't kept", async () => {
+    const cities: CityGuideSummary[] = [{ slug: "london", name: "London", countryCode: "GB", spotCount: 2 }, { slug: "paris", name: "Paris", countryCode: "FR", spotCount: 1 }];
+    const { env } = fakes({}, { cities });
+    const index = await (await createHandler()(new Request("https://openskatemap.app/cities"), env, context())).text();
+    expect(index).toContain('<a href="/cities/london"><b>London</b><span>United Kingdom · 2 spots</span></a>');
+    expect(index).toContain("<span>France · 1 spot</span>");
+    const sitemap = await createHandler()(new Request("https://openskatemap.app/sitemap-cities.xml"), env, context());
+    expect(sitemap.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+    expect([...(await sitemap.text()).matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1])).toEqual([
+      "https://openskatemap.app/cities",
+      "https://openskatemap.app/cities/london",
+      "https://openskatemap.app/cities/paris",
+    ]);
+    const cache = memoryCache();
+    const ctx = context();
+    const failed = await createHandler({ cache })(new Request("https://openskatemap.app/cities"), fakes({}, { cities: "error" }).env, ctx);
+    await ctx.settle();
+    expect(failed.status).toBe(503);
+    expect(cache.entries.size).toBe(0);
   });
 
   test("only GET and HEAD; a HEAD has no body", async () => {

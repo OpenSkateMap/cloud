@@ -101,7 +101,15 @@ describe("buildPages", () => {
     ]);
     const redirects = await read("_redirects");
     expect(redirects).toContain("/.well-known/apple-app-site-association /apple-app-site-association.json 200");
-    expect(redirects).toBe("/.well-known/apple-app-site-association /apple-app-site-association.json 200\n/collections/* /collection 200\n");
+    expect(redirects).toBe(
+      [
+        "/.well-known/apple-app-site-association /apple-app-site-association.json 200",
+        "/collections/* /collection 200",
+        "/index.html / 301",
+        ...["privacy", "terms", "support"].flatMap((slug) => [`/${slug}/ /${slug} 301`, `/${slug}.html /${slug} 301`]),
+        "",
+      ].join("\n"),
+    );
     expect(await read("spot.html")).toContain("<h1>A spot on OpenSkateMap</h1>");
     await rm(directory, { recursive: true });
   });

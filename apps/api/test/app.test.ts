@@ -12,6 +12,12 @@ describe("envelope", () => {
     expect(await response.json()).toMatchObject({ ok: false, error: { code: "not_found", retryable: false } });
   });
 
+  test("every answer asks search engines not to index it", async () => {
+    for (const path of ["/v1/nope", "/v1/health", "/.well-known/nope"]) {
+      expect((await get(path)).headers.get("X-Robots-Tag")).toBe("noindex");
+    }
+  });
+
   test("health reports a database that does not answer as a retryable 503", async () => {
     const response = await get("/v1/health");
     expect(response.status).toBe(503);

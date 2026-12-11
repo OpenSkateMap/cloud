@@ -1,14 +1,16 @@
 # Privacy policy
 
-*Last updated 1 December 2026. Questions: {{contact}}.*
+*Last updated 11 December 2026. Questions: {{contact}}.*
 
 ## What OpenSkateMap is
 
-OpenSkateMap is a map of skate spots, curated by local skaters. You sign in with Apple, find spots on the map and add the ones you know. A curator checks every submission before it goes on the map.
+OpenSkateMap is a map of skate spots, curated by local skaters. You sign in with Apple, Google or your email, find spots on the map and add the ones you know. A curator checks every submission before it goes on the map.
 
 ## What we collect, and why
 
 - **Your Sign in with Apple details**: the identifier Apple gives us for your account, your email address (often a private relay address that Apple forwards to you), and your name if you choose to share it. *Why:* to create your account and sign you in. We never see your Apple Account password.
+- **Your Google sign-in details**, if you sign in with Google: the identifier Google gives us for your account, your email address, your name and profile picture. *Why:* to create your account and sign you in. We never see your Google password.
+- **Your email address and sign-in codes**, if you sign in with email: the address, and each 6-digit code we send, stored scrambled for at most 10 minutes. *Why:* to sign you in. Cloudflare sends the email.
 - **Your profile**: display name, @username, bio, social handles (Instagram, TikTok, YouTube, X, Telegram, website) and avatar photo. *Why:* so other skaters can see who added a spot and find you. You can change it any time in Edit Profile.
 - **The spots you submit**: the title, kind, condition, obstacles and description, the spot's position on the map, and a note to the curator. *Why:* so a curator can review the spot and, once it's approved, show it on the map. Your note is only for curators and is never shown on the spot.
 - **The photos you add**, and any short clip that plays in place of one: the image or clip, who took it (the credit you enter), whether you have the photographer's permission, and a link to where you found it, if you give one. Your phone removes the photo's location and camera details before upload, and our server re-encodes every photo so only the image is left. Of a clip it keeps only the picture and its sound, which plays when someone watches the clip full screen. *Why:* to show the spot. Photos and clips you upload but never use (in a submission, as your avatar or as a collection's picture) are deleted after a week.
@@ -20,6 +22,7 @@ OpenSkateMap is a map of skate spots, curated by local skaters. You sign in with
 - **Curator applications**, if you apply to curate a city: the city, your note to the admins, and their decision. *Why:* so an admin can make you a curator there. A curator who decides nothing for 90 days stops being one.
 - **Reports and blocks**: what you reported (a spot or a person), the reason and what you wrote, and who you blocked. *Why:* so a person on our team can review every report, and so people you blocked stay away from your profile.
 - **Sign-in sessions**: for each device you're signed in on, its IP address, the app and device version it reports, and when it started. *Why:* to keep you signed in and to stop abuse. A session ends when you sign out, or after 60 days without use.
+- **AI agents you connect**, such as Claude or ChatGPT, if you approve one in the app: the agent's name and the web address it identifies itself with, what you allowed it to do, when you approved it, and the tokens it uses. The page that shows the approval code sets one cookie, kept for at most 10 minutes, so only the browser that asked can continue. A connected agent acts as you: what it adds goes to review with your name, like anything you add yourself, and a photo it adds by link is downloaded by our server from that link and kept as your upload. *Why:* so the agents you choose can search the map and add spots for you. Disconnect one in the app's settings any time; its access ends at once.
 - **Apple's token for your account**, stored encrypted. *Why:* only so we can ask Apple to revoke OpenSkateMap's access when you delete your account.
 - **Notifications**, if you allow them: your device's push token, the app version, device model, language and time zone, the area your connection comes from (country, region and city), the city your map was last in, which kinds of notifications you turned off, and when you open one. *Why:* to send the notifications you chose: curators' decisions on what you added, new spots to review if you're a curator, collections shared with you, and new spots near you. You can turn each kind off in Profile → Notifications.
 - **Tips**, if you leave one: Apple handles the payment, and RevenueCat receives the purchase with a random identifier that isn't linked to your account. *Why:* to confirm the tip. A tip unlocks nothing.
@@ -32,7 +35,8 @@ We don't use advertising or track you across other apps and websites, we don't s
 ## Who sees what
 
 - **Everyone signed in to OpenSkateMap** sees approved spots and their photos with the credit you entered, and how many skaters voted each spot up or down; your public profile (name, @username, avatar, bio, handles, when you joined, how many spots you submitted and got approved, your cities, and your role if you're a curator); and your name on the spots you added.
-- **Anyone with a link to a spot**, and the apps that preview links (Messages, WhatsApp, Telegram, X and others), see that spot's name, kind, city and cover photo on openskatemap.app, without the photo's credit. Not where the spot is, its description or who added it. These pages ask search engines not to list them.
+- **Anyone on openskatemap.app**, and search engines, see the city pages: approved public spots on a map, where the app shows them, with their names, kinds, cover photos and what's there to skate, without the photos' credits. Not a spot's description or who added it. Private spots and spots waiting for review never appear there.
+- **Anyone with a link to a spot**, and the apps that preview links (Messages, WhatsApp, Telegram, X and others), see that spot's name, kind, city and cover photo on openskatemap.app, without the photo's credit. These spot pages ask search engines not to list them.
 - **People in a collection with you** see it, its spots (including private spots added to it), your name and who else is in it. Its owner and admins also see who's invited (the @username, or the email address typed) and who asked to join.
 - **Anyone signed in with the link to a public collection** sees it, its spots and your name, and your public collections are listed on your profile.
 - **Curators and admins** also see pending submissions, your notes to them and your answers about photo permission. Admins see reports, and curator applications with how many of the applicant's spots are on the map and how many were declined lately.
@@ -44,8 +48,9 @@ We don't use advertising or track you across other apps and websites, we don't s
 
 They process data only to run OpenSkateMap:
 
-- **Cloudflare** runs our servers and stores photos.
+- **Cloudflare** runs our servers, stores photos and sends sign-in codes by email.
 - **A managed Postgres database** stores accounts, profiles, spots and submissions.
+- **Google** provides Sign in with Google.
 - **Apple** provides Sign in with Apple, delivers notifications and takes payment for tips.
 - **BuzzKit**, an open-source notification service, sends notifications. We run it ourselves, on the same Cloudflare and database accounts.
 - **RevenueCat** records tips.
@@ -62,6 +67,7 @@ Your account data is kept until you delete your account. If you stop using Sign 
 - **Delete** your account in Profile → Delete Account. It deletes your account right away, with your profile, avatar, sessions, blocks, votes, spot checks, notification settings and push tokens, your usage analytics, and the photos and clips you never submitted, and asks Apple to revoke OpenSkateMap's access. Spots and photos you contributed, and reports you made, stay without your name. It can't be undone.
 - **Turn off usage analytics** in Profile → Share Analytics. From then on nothing is sent about you, by the app or by our servers.
 - **Turn notifications off** by kind in Profile → Notifications, or all of them in Settings → OpenSkateMap → Notifications on your iPhone.
+- **Disconnect an AI agent** in the app's settings; it can't act for you again unless you approve it again.
 - **Stop sharing your location** in Settings → OpenSkateMap → Location on your iPhone.
 
 You can also write to {{contact}} to ask what we hold about you, to correct it, to delete it, or to object to how we use it.

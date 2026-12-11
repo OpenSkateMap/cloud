@@ -5,6 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { pageStylesheet } from "../site/layout.ts";
 import { buildPages, documentMarkdown } from "../site/pages.ts";
+import { faqs, home } from "../site/home.ts";
 import { imageSize } from "./image-size.ts";
 
 const landing = `<!doctype html><html lang="en"><head><title>OpenSkateMap</title></head><body><a href="/terms">Terms</a> <a href="/privacy">Privacy</a></body></html>`;
@@ -37,6 +38,10 @@ describe("buildPages", () => {
         "fonts/InterDisplay-Bold.ttf",
         "fonts/InterDisplay-Regular.ttf",
         "fonts/OFL.txt",
+        "maps/city-map.js",
+        "maps/maplibre-gl.css",
+        "maps/maplibre-gl.mjs",
+        "maps/maplibre-gl-worker.mjs",
         "404.html",
         "_headers",
         "_redirects",
@@ -97,10 +102,19 @@ describe("buildPages", () => {
     expect(association.applinks.details[0].components).toEqual([
       { "/": "/spots/*", comment: "A spot opens in the app" },
       { "/": "/collections/*", comment: "A collection opens in the app" },
+      { "/": "/connect/*", comment: "Approving an AI agent's connection opens in the app" },
     ]);
     const redirects = await read("_redirects");
     expect(redirects).toContain("/.well-known/apple-app-site-association /apple-app-site-association.json 200");
-    expect(redirects).toBe("/.well-known/apple-app-site-association /apple-app-site-association.json 200\n/collections/* /collection 200\n");
+    expect(redirects).toBe(
+      [
+        "/.well-known/apple-app-site-association /apple-app-site-association.json 200",
+        "/collections/* /collection 200",
+        "/index.html / 301",
+        ...["privacy", "terms", "support"].flatMap((slug) => [`/${slug}/ /${slug} 301`, `/${slug}.html /${slug} 301`]),
+        "",
+      ].join("\n"),
+    );
     expect(await read("spot.html")).toContain("<h1>A spot on OpenSkateMap</h1>");
     await rm(directory, { recursive: true });
   });
@@ -146,6 +160,30 @@ describe("buildPages", () => {
     expect(headers).not.toContain("unsafe-inline");
     expect(headers).toContain("/collections/*\n  X-Robots-Tag: noindex");
     expect(await read("spot.html")).toContain('<meta name="robots" content="noindex">');
+    await rm(directory, { recursive: true });
+  });
+
+  test("the agents' text and the home page's twin answer every landing question, with absolute links", async () => {
+    const { directory, read } = await build();
+    for (const file of ["llms.txt", "index.md"]) {
+      const text = await read(file);
+      for (const faq of faqs) expect(text).toContain(`### ${faq.question}\n\n${faq.answer}`);
+      expect(text).toContain("[See every city](https://openskatemap.app/cities).");
+      expect(text).not.toContain("\u2014");
+    }
+    const html = await read("index.html");
+    expect(html).toContain(`<meta name="twitter:title" content="${home.title}">`);
+    expect(html).toContain('<meta property="og:locale" content="en_US">');
+    expect(html).toMatch(/<meta name="twitter:image" content="https:\/\/openskatemap\.app\/cards\/home\.[0-9a-f]{10}\.jpg">/);
+    await rm(directory, { recursive: true });
+  });
+
+  test("the map's worker has its own policy, which only fetches tiles, and the map files aren't cached for good", async () => {
+    const { directory, read } = await build();
+    const headers = await read("_headers");
+    expect(headers).toContain("/maps/maplibre-gl-worker.mjs\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; connect-src https://tiles.openfreemap.org\n");
+    expect(headers).toContain("/maps/*\n  Cache-Control: public, max-age=3600");
+    expect(await read("maps/city-map.js")).toContain("tiles.openfreemap.org/styles/");
     await rm(directory, { recursive: true });
   });
 

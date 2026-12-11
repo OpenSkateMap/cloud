@@ -35,8 +35,16 @@ export default defineConfig({
       WRITE_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 60, period: 60 } }),
       OUTREACH_LIMITER: bindings.rateLimit({ namespace: "1004", simple: { limit: 10, period: 60 } }),
       PHOTOS: bindings.r2({ name: "openskatemap-photos" }),
+      // Agents send photos as links; Images makes them upright JPEGs like the app uploads.
+      IMAGES: bindings.images(),
       API_ORIGIN: bindings.text("https://api.openskatemap.app"),
       APPLE_BUNDLE_IDS: bindings.text("com.ertembiyik.openskatemap,com.ertembiyik.openskatemap.dev"),
+      // Google ID tokens' accepted audiences: the iOS client, then the web client.
+      GOOGLE_CLIENT_IDS: bindings.text("636424644662-dvjiko9tutmcc29gupvd5ugvii7mgo6f.apps.googleusercontent.com"),
+      // Email Service; the sender's domain must be onboarded for Email Sending (AGENTS.md → Sign-in codes).
+      EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["signin@openskatemap.app"] }),
+      // `log` (local dev, tests) prints sign-in codes instead of mailing them.
+      SIGN_IN_CODE_DELIVERY: bindings.text("email"),
       BETTER_AUTH_SECRET: bindings.secret(),
       APPLE_TEAM_ID: bindings.text("MD55Y22MQS"),
       APPLE_SIGN_IN_KEY_ID: bindings.text("M7GZGGC9Z8"),

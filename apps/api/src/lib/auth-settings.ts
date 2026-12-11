@@ -4,13 +4,18 @@ import type { AuthSettings } from "../auth/create-auth.ts";
 
 const bundleId = z.string().regex(/^[A-Za-z0-9.-]+$/);
 
+const commaList = (item: z.ZodString) =>
+  z
+    .string()
+    .transform((value) => value.split(",").map((id) => id.trim()))
+    .pipe(z.tuple([item], item));
+
 const AuthEnvSchema = z.object({
   API_ORIGIN: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
-  APPLE_BUNDLE_IDS: z
-    .string()
-    .transform((value) => value.split(",").map((id) => id.trim()))
-    .pipe(z.tuple([bundleId], bundleId)),
+  APPLE_BUNDLE_IDS: commaList(bundleId),
+  // Optional, so a missing value turns off Google sign-in rather than every route.
+  GOOGLE_CLIENT_IDS: commaList(z.string().regex(/^[\w.-]+$/)).optional().catch(undefined),
 });
 
 export function parseAuthSettings(env: unknown): AuthSettings | undefined {
@@ -20,6 +25,7 @@ export function parseAuthSettings(env: unknown): AuthSettings | undefined {
     apiOrigin: parsed.data.API_ORIGIN,
     secret: parsed.data.BETTER_AUTH_SECRET,
     appleBundleIds: parsed.data.APPLE_BUNDLE_IDS,
+    googleClientIds: parsed.data.GOOGLE_CLIENT_IDS,
   };
 }
 

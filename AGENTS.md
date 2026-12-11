@@ -8,10 +8,10 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - `apps/api` — the Worker. `cloudflare.config.ts` declares every binding (the `cf` CLI generates `Env` from it),
   `src/app.ts` assembles middleware and routes, `src/routes/*` one file per resource, `src/services/*` the queries
   and writes behind them (scripts reuse these too), `src/lib/*` the envelope, errors, results, schemas and router
-  factory. `scripts/*` are admin and dev tools run with bun.
+  factory, `src/mcp/*` the MCP tools. `scripts/*` are admin and dev tools run with bun.
 - `apps/web` — openskatemap.app: the landing page (`landing/`, its own Astro package `@openskatemap/landing`; `scripts/build-pages.ts` builds it first, `buildPages` writes it as `/` with its share tags and `/assets/*` is copied beside; `/` carries Astro's `security.csp` `<meta>` policy, which hashes its inlined stylesheet and scripts, and its header adds only `frame-ancestors`; every other page inlines `pageStylesheet` and its policy allows only that stylesheet's hash (a test keeps the hash in step); never `unsafe-inline`; avatars are rasterized to WebP named by content hash, because WebKit applies the page policy to SVG style attributes; `buildPages` also writes `robots.txt` (Content Signals, AI crawlers), `llms.txt` and the home page's twin `index.md`, and `_headers` sends `Content-Signal` and `Link` to both; the spot and collection fallbacks are noindex), the legal texts the app links to (`/terms`, `/privacy`, plus
-  `/terms.md`, `/privacy.md` for agents) and `/support` (the App Store's support URL) as static assets, and a Worker (`src/index.ts`) for `/spots/*`,
-  `/cards/spots/*` and the pages with a Markdown twin (`markdownTwins`, which answer `Accept: text/markdown` with it; `runWorkerFirst`). `content/*.md` is the only source:
+  `/terms.md`, `/privacy.md` for agents) and `/support` (the App Store's support URL) as static assets, and a Worker (`src/index.ts`, the entry; workerd refuses other named exports there, so the code is `src/handler.ts`) for `/spots/*`,
+  `/cards/spots/*`, the city pages and the pages with a Markdown twin (`markdownTwins`, which answer `Accept: text/markdown` with it; `runWorkerFirst`). `content/*.md` is the only source:
   `scripts/build-pages.ts` renders it through `site/pages.ts` into `.pages/` on `bun run build`, `dev` and `deploy`,
   which then hand `.pages` to Wrangler (`wrangler.jsonc`). The support address is `site.contact` in `site/site.ts`; until it's set the texts say it's coming.
   Every page shares as a large card (`site/cards.ts`): a 1800 × 945 JPEG (1.91:1) in the site's light style, rendered
@@ -32,6 +32,18 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   A change to the card's look bumps `spotCardDesign`, which is in every card URL. Pages are cached 5 minutes and cards a day (Cache API; the URL already carries the version and design). A spot the
   API doesn't know (removed, unknown, or the API unreachable) gets the generic `spot.html`. The Worker does layout
   only; Images does the pixels (written when the account was on Workers Free; it's on Workers Paid since 2026-10-13).
+  An unknown spot's page answers 404; a known one links to its city's page.
+- **City pages** (`/cities`, `/cities/<slug>`, `src/cities.ts`, `src/city-routes.ts`): the indexable surface. The Worker reads
+  `GET /v1/city-guides[/{slug}]` (public; each published public spot's name, kind, cover and obstacles, nothing else,
+  `CityGuideSpotSchema` strict, `e2e/city-guides.test.ts`) and renders photos from `images.openskatemap.app` at the
+  app's 2x card width (720), so no new variants count against the cap; only these pages add that host to `img-src`.
+  `/sitemap-cities.xml` lists them, and the landing's `sitemap-index.xml` names it (`customSitemaps`). Cached 5 minutes.
+  Their map (`map/city-map.ts`, built by `buildPages` into `/maps/` beside MapLibre's module, worker and stylesheet from npm)
+  draws `/cities[/<slug>]/pins.json` (from `GET /v1/spot-pins` or the city's guide: name, kind, cover and point, as the
+  anonymous MCP tools answer) on OpenFreeMap's tiles; only these pages load it and widen their policy (`securityHeaders({ map })`),
+  and the worker carries its own policy (`mapWorkerPolicy`). Without JavaScript the map stays hidden and the lists remain.
+  `_redirects` sends `/index.html` and the documents' `.html` and trailing-slash forms with 301; the assets' own
+  `html_handling` redirects are 307 and can't be changed.
 - `apps/web/scripts/share-images.ts` — renders every share image from HTML in headless Chrome, then `sips` (so on a Mac, in the system font like the site): the home page's (`apps/web/site/share/home.jpg`, 1800 × 945: 1.5× keeps it under WhatsApp's ~300 KB preview limit) and the READMEs' header (`.github/assets/hero.jpg`; pass the iOS repo's path as an extra output) from the built landing page as one composition (the hero without its badges, notes placed clear of the spots), the other pages' cards (`site/share/<name>.jpg`) and the spot card's parts at 1× (`site/share/spot-card/`; a test checks their sizes against the layout). Run `bun run build` first (it needs only the landing's `.site`), then the script, and commit the images that changed.
 - `packages/db` — Drizzle schema, SQL migrations, the connection helper, the migration runner.
 - `docker-compose.yml` — local Postgres 18 + PostGIS 3.6 on port 54330 (project name `openskatemap`).
@@ -65,9 +77,20 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `requireBearer` (401 before any database work), `withDatabase`, `withAuth`, `requireUser` (session + ban check),
   then the route's own middleware such as `requireRole("editor")`, passed as `authedRoute(config, ...middleware)`. `test/contract.test.ts` calls every guarded
   operation without a token and fails the build unless it answers 401.
-- **Auth** is Better Auth with native Sign in with Apple only (`src/auth/create-auth.ts`): the app sends Apple's
+- **Auth** is Better Auth with native Sign in with Apple, Google and emailed codes (`src/auth/create-auth.ts`): the app sends Apple's
   identity token to `POST /v1/auth/apple`, verified against Apple's keys with our bundle ids as audience. Better
-  Auth's HTTP routes are not mounted; the typed `/v1` routes call `auth.api` in-process. Roles: user / editor / admin
+  Auth's HTTP routes are not mounted, except the OAuth server's (see AI agents); the typed `/v1` routes call `auth.api` in-process.
+  **One account per sign-in, never by email alone** (`src/services/sign-in-methods.ts`): every sign-in is an `account`
+  row, `(provider_id, account_id)` unique (migration 0042); email sign-in is provider `email` with the normalized address
+  as `account_id`. Google's ID token (`POST /v1/auth/google`, audiences `GOOGLE_CLIENT_IDS`) and an emailed code
+  (`POST /v1/auth/email/code`, then `/v1/auth/email`) open the account holding that row, or make one, unless another
+  account already answers to the address (`user.email` or an email row): 409 `email_in_use`, so a matching address
+  (an Apple relay included) never hands over someone's account. Codes (`src/services/email-codes.ts`) live in
+  `verification`, HMAC'd with `BETTER_AUTH_SECRET`, 10 minutes, five tries, one resend per 30 s, separate for sign-in
+  and for linking to one account; Email Service's `EMAIL` binding mails them from `signin@openskatemap.app`
+  (`SIGN_IN_CODE_DELIVERY=log` prints them instead, for local dev). `/v1/me/sign-in-methods/*` links one per provider
+  (another replaces it; 409 `already_linked_elsewhere` when another account holds it) and removes them (409
+  `last_method`); `Me.signInMethods` reads each one's address back from its stored ID token. Roles: user / editor / admin
   (`src/auth/roles.ts`). When the app sends Apple's `authorizationCode`, the server trades it for Apple's refresh
   token and keeps it encrypted in `apple_token`, only so `DELETE /v1/me` can revoke it first (App Review requires
   that). Apple's server-to-server notices arrive at `POST /v1/auth/apple/notifications` (registered on the App ID
@@ -255,12 +278,14 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   |---|---|---|---|
   | (per address) | everything under `/v1`, before anything else | `ADDRESS_LIMITER` (1005) | 3,000/min per IP or IPv6 /64 |
   | (per account, or address without a token) | everything under `/v1` | `API_LIMITER` (1001) | 600/min |
-  | (per address) | `POST /v1/auth/apple` | `AUTH_LIMITER` (1002) | 20/min |
+  | (per address) | `POST /v1/auth/apple`, `/google`, `/email`, both email code requests | `AUTH_LIMITER` (1002) | 20/min |
+  | (per email) | both email code requests | `OUTREACH_LIMITER` (1004) | 10/min, and one per 30 s |
   | `contributions` | submissions, spot edits, photo and clip uploads, videos, spot checks | `WRITE_LIMITER` (1003) | 60/min (a 10-photo spot is 11) |
   | `votes` | `PUT /v1/spots/{id}/vote` | `WRITE_LIMITER` | 60/min |
   | `collections` | save/delete a collection, add/remove spots, change a role, remove a member, cancel an invite, answer an invitation or a request | `WRITE_LIMITER` | 60/min |
   | `review` | approve/reject/undo spots, edits and videos; take a spot down or restore it; decide a curator application | `WRITE_LIMITER` | 60/min |
   | `profile` | profile, block, unblock | `WRITE_LIMITER` | 60/min |
+  | `profile` (also) | approve or deny an agent's connect code, disconnect an agent | `WRITE_LIMITER` | 60/min |
   | `outreach` | invite to a collection (@username or email), ask to join one, report, apply to curate a city | `OUTREACH_LIMITER` (1004) | 10/min |
 - **Accounts can be deleted; contributions stay.** `submitted_by` and `uploaded_by` become null, and the photos
   stay with their submissions. Videos stay too, without attribution.
@@ -487,6 +512,37 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **Reports** (`report`, App Store guideline 1.2) go to admins; the target must exist. Admins work them in the
   database for now.
 
+## AI agents (MCP)
+
+- **`POST /mcp`** (`src/routes/mcp.ts`, tools in `src/mcp/tools.ts`) is a stateless MCP server: the SDK's
+  `createMcpHandler` (`@modelcontextprotocol/server` v2) builds a fresh server per request, serves 2026-07-28 clients and,
+  through `legacy: "stateless"`, 2025 ones; no session, no Durable Object. GET and DELETE answer 405. Six tools call the
+  services directly, so validation, review, points, notices and analytics are the app's: `search_spots` and `get_spot`
+  (anyone), `add_spot`, `edit_spot`, `add_video`, `my_contributions` (a rider's token). `add_spot` refuses a pin within 50 m of
+  a published spot until `notDuplicateOf` names it. Photos come as public `download_url`s: `fetchPublic` (`src/lib/public-fetch.ts`:
+  https on a public host only, every redirect hop checked, 8 MB), then Images makes an upright JPEG and a 100 px RGBA preview for
+  the ThumbHash (`importRemotePhoto`), then `savePhoto` as for uploads. Riders' text goes back as JSON fields, never as prose.
+- **Lazy sign-in**: a call without a token runs anonymously unless it calls a rider's tool (`callsWriteTool`), which answers
+  401 with `WWW-Authenticate: Bearer resource_metadata=…/.well-known/oauth-protected-resource/mcp`. A token is a JWT for the
+  resource `<API_ORIGIN>/mcp` (`requireMcpAuth`); after it verifies, the connection must still exist (`isConnected`) and the
+  account passes `currentUserOf`, the ban and role check `requireUser` uses. Budgets: anonymous calls `API_LIMITER` keyed
+  `mcp:<address>`, signed-in ones `account:<id>`; each write and each linked photo spends `contributions:<id>`.
+- **OAuth** (`src/auth/oauth.ts`): Better Auth's `mcp()` (OAuth 2.1, PKCE S256, issuer `<API_ORIGIN>/api/auth`), `jwt()`
+  and `cimd()` (Client ID Metadata Documents, fetched by our Workers-safe `fetchClientMetadataResource`: no redirects, 64 KB).
+  Dynamic client registration stays off. Redirects must be registered by the client and be Claude's or ChatGPT's callback or
+  loopback (`isAllowedRedirect`). `src/routes/oauth.ts` mounts only the discovery documents (`/.well-known/oauth-protected-resource[/mcp]`,
+  `/.well-known/oauth-authorization-server[/api/auth]`) and `/api/auth/oauth2/{authorize,token,revoke,introspect}`, `/api/auth/jwks`
+  and our own `/api/auth/error`.
+- **Approve on your phone** instead of a web sign-in (riders sign in with Apple in the app only): the login page
+  (`/oauth/connect`, strict CSP, stylesheet and script served beside it) checks Better Auth's signed query, stores it under an
+  8-letter code (`oauth_connect_code`, 10 minutes, single use) and shows the code, a QR of `https://openskatemap.app/connect/<code>`
+  (an app link; the site's fallback page offers `openskatemap://connect/<code>`) and an Open OpenSkateMap button. The app calls
+  `GET /v1/connect/{code}` and `POST …/approve` or `…/deny`; the page polls `/oauth/connect/status`, and the browser holding the
+  code's cookie claims the decision once: the Worker makes the connection's own session (never handed out, marked by its user
+  agent) and calls Better Auth's consent in-process, so approving in the app is the consent, and redirects to the client.
+- **Connections**: `GET /v1/me/connections` lists the rider's consents; `DELETE /v1/me/connections/{id}` deletes the consent, its
+  tokens and its session, so its access tokens stop at once.
+
 ## Push notifications
 
 - **BuzzKit, self-hosted**: API `push-api.openskatemap.app`, dashboard `push.openskatemap.app`, deployed from
@@ -580,8 +636,9 @@ Worker secrets stay as they are (rotate one with `cf workers secrets update`). T
 | Role `openskatemap_migrate` | Migrations only (inherits `postgres`), `pg_strict` warn. Never give it to the Worker |
 | Hyperdrive `openskatemap-db` | PlanetScale integration, connecting as `openskatemap_app`; caching off, 15 origin connections. Created from the Cloudflare dashboard, then its credentials were replaced with the app role: the integration's own role inherits `postgres`, so it was deleted |
 | Worker `openskatemap-api` | `api.openskatemap.app`, placement `aws:us-east-1`, `workers.dev` off |
-| Worker `openskatemap-web` | `openskatemap.app` (apex custom domain), static assets plus a Worker for `/spots/*` and `/cards/spots/*`; bindings `API` (service → `openskatemap-api`), `IMAGES`; `workers.dev` off |
+| Worker `openskatemap-web` | `openskatemap.app` (apex custom domain), static assets plus a Worker for `/spots/*`, `/cards/spots/*` and `/cities*`; bindings `API` (service → `openskatemap-api`), `IMAGES`; `workers.dev` off |
 | R2 `openskatemap-photos` (binding `PHOTOS`) | Photos and clips |
+| Images (binding `IMAGES` on the API) | Agents' linked photos made into upright JPEGs and ThumbHash previews; each counts as Images transformations |
 
 Secrets live in the 1Password vault **OpenSkateMap**; GitHub holds copies in the `production` environment. After rotating a value in 1Password, update the GitHub secret too: `op read <ref> | gh secret set <NAME> --env production`.
 
@@ -592,6 +649,12 @@ Secrets live in the 1Password vault **OpenSkateMap**; GitHub holds copies in the
 | `CLOUDFLARE_API_TOKEN` | `Cloudflare OpenSkateMap CI` / `credential` (Workers deploy for the OpenSkateMap account) |
 | `BETTER_AUTH_SECRET` | `OpenSkateMap Worker Secrets` / `BETTER_AUTH_SECRET` (uploaded as a Worker secret on every deploy) |
 | `APPLE_SIGN_IN_KEY` | Document `OpenSkateMap Sign in with Apple key M7GZGGC9Z8`: the `.p8` body on one line, without the PEM header and footer (uploaded as a Worker secret on every deploy) |
+
+**Sign-in codes** go out through Cloudflare Email Service (Email Sending, beta; recipients outside the account need
+Workers Paid). `openskatemap.app` must be onboarded for sending (`wrangler email sending enable openskatemap.app`, or
+Compute → Email Service → Email Sending → Onboard domain), which adds MX and SPF on `cf-bounce.openskatemap.app`, DKIM
+on `cf-bounce._domainkey.openskatemap.app` and, if none exists, DMARC on `_dmarc`. `GOOGLE_CLIENT_IDS` (a text in
+`cloudflare.config.ts`) lists the iOS client's id, then the web client's.
 
 `BUZZKIT_API_KEY` (a `bk_ws_` workspace key) and `BUZZKIT_IDENTITY_SECRET` are Worker secrets set once with `cf`
 (they persist across deploys).
@@ -619,8 +682,8 @@ counts once a month); past that, new variants fail with error 9422 while variant
 - **Photos** on the site and in the README header are real and CC0 or CC BY, each recorded (author, licence, Commons page) in the `credits.json` beside it: `landing/assets/{street,spots,screens}`, `.github/assets`. A CC BY photo is also credited on the page, whose footer renders `street/credits.json`. `NOTICE.md` lists every asset the code licence doesn't cover, with its terms.
 - Share cards stay under ~300 KB (WhatsApp drops larger previews).
 - **What a spot link shows anyone** is the spot's name, kind, city and cover photo (Ertem's decision, 2026-10-10;
-  `privacy.md` → Who sees what, `terms.md` → licence). Never its location, address, description, credits or who
-  added it: `getSpotCard` is the only public spot read (`SpotCardSchema` is strict; `e2e/spot-card.test.ts` checks
+  `privacy.md` → Who sees what, `terms.md` → licence); a city page adds what's there to skate. Never its location, address, description, credits or who
+  added it: `getSpotCard` and `getCityGuide` are the only public spot reads (`SpotCardSchema` is strict; `e2e/spot-card.test.ts` checks
   the exact fields), and the Worker sees nothing else. Spot pages carry `noindex`.
 - Images pairs `draw()` options with image overlays first and text overlays after, whatever the call order: draw
   every image before any text (`composeSpotCard`). It refuses `#rrggbbaa` colours; use `rgba()`.

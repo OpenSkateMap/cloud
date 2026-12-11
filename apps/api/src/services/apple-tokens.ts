@@ -33,3 +33,7 @@ export async function revokeAppleToken(db: Database, settings: AppleTokenSetting
   const revoked = await revokeRefreshToken(settings.key, stored.clientId, refreshToken, fetcher);
   return revoked.isErr() ? err(revoked.error) : ok("revoked");
 }
+
+export async function forgetAppleToken(db: Database, userId: string): Promise<void> {
+  await db.delete(appleToken).where(eq(appleToken.userId, userId));
+}

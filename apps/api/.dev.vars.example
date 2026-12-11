@@ -12,3 +12,7 @@ BUZZKIT_API_KEY=
 BUZZKIT_IDENTITY_SECRET=
 # PostHog's personal API key (`phx_`, person:write only), to delete an account's analytics (AGENTS.md → Analytics).
 POSTHOG_PERSONAL_API_KEY=
+# Google ID token audiences (comma list: iOS client, web client). Placeholders keep Google sign-in refusing tokens.
+GOOGLE_CLIENT_IDS=REPLACE-ios.apps.googleusercontent.com,REPLACE-web.apps.googleusercontent.com
+# Print email sign-in codes to the console instead of sending them.
+SIGN_IN_CODE_DELIVERY=log

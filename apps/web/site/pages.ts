@@ -1,14 +1,32 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.ts";
 import { cardFonts } from "./fonts.ts";
-import { landingPolicy, layout, securityHeaders, shareTags } from "./layout.ts";
+import { landingPolicy, layout, mapWorkerPolicy, securityHeaders, shareTags } from "./layout.ts";
 import { documents } from "./documents.ts";
+import { faqs, home as homeCopy } from "./home.ts";
 import { contactText, site } from "./site.ts";
 
 const contentDirectory = path.join(import.meta.dirname, "../content");
 const fontDirectory = path.join(import.meta.dirname, "../fonts");
+
+/** The city pages' map: our module, and MapLibre's module, worker and stylesheet beside it, all from our own origin. */
+export const mapFiles = { script: "maps/city-map.js", library: "maps/maplibre-gl.mjs", worker: "maps/maplibre-gl-worker.mjs", stylesheet: "maps/maplibre-gl.css" } as const;
+
+async function mapAssets() {
+  const built = await Bun.build({ entrypoints: [path.join(import.meta.dirname, "../map/city-map.ts")], target: "browser", format: "esm", minify: true });
+  const [script] = built.outputs;
+  if (!built.success || !script) throw new AggregateError(built.logs, "The map's script didn't build");
+  const library = (file: string) => readFile(fileURLToPath(import.meta.resolve(`maplibre-gl/dist/${file}`)));
+  return {
+    [mapFiles.script]: await script.text(),
+    [mapFiles.library]: new Uint8Array(await library("maplibre-gl.mjs")),
+    [mapFiles.worker]: new Uint8Array(await library("maplibre-gl-worker.mjs")),
+    [mapFiles.stylesheet]: new Uint8Array(await library("maplibre-gl.css")),
+  };
+}
 
 const headerLines = (headers: Record<string, string>) =>
   Object.entries(headers)
@@ -19,8 +37,6 @@ export async function documentMarkdown(slug: string, contact: string = site.cont
   const source = await readFile(path.join(contentDirectory, `${slug}.md`), "utf8");
   return source.replaceAll("{{contact}}", contactText(contact));
 }
-
-const homeDescription = "The street spots in your city on one map, checked by locals who skate them.";
 
 const contentSignal = "search=yes, ai-input=yes, ai-train=yes";
 const aiCrawlers = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot"];
@@ -38,7 +54,7 @@ Sitemap: ${site.origin}/sitemap-index.xml
 
 function withShareTags(html: string, card: { url: string; alt: string }) {
   if (!html.includes("</head>")) throw new Error("The landing page has no </head> to put its share tags in");
-  return html.replace("</head>", `${shareTags({ title: site.name, description: homeDescription, card, url: `${site.origin}/` })}\n<link rel="alternate" type="text/markdown" href="/index.md">\n</head>`);
+  return html.replace("</head>", `${shareTags({ title: homeCopy.title, description: homeCopy.description, card, url: `${site.origin}/` })}\n<link rel="alternate" type="text/markdown" href="/index.md">\n</head>`);
 }
 
 export async function buildPages(directory: string, options: { home: string; contact?: string }) {
@@ -46,6 +62,7 @@ export async function buildPages(directory: string, options: { home: string; con
   await rm(path.join(directory, "cards"), { recursive: true, force: true });
   await mkdir(path.join(directory, "cards/spot"), { recursive: true });
   await mkdir(path.join(directory, "fonts"), { recursive: true });
+  await mkdir(path.join(directory, "maps"), { recursive: true });
   const [home, spot, texts, spotCardParts] = await Promise.all([
     sharedCard("home", `${site.name}: All over town. The street spots in your city on one map, with photo pins and curators' notes.`),
     sharedCard(spotShareCard.name, cardAlt(spotShareCard)),
@@ -55,14 +72,19 @@ export async function buildPages(directory: string, options: { home: string; con
   // One text for agents: llms.txt, and the home page's Markdown twin.
   const llms = `# ${site.name}
 
-> ${homeDescription} Free on iPhone.
+> ${homeCopy.description}
 
 - [Join the beta on TestFlight](${site.testFlight})
 - [Source code on GitHub](${site.github})
+- [Skate spots by city](${site.origin}/cities)
 
 ## Pages
 
 ${documents.map((document) => `- [${document.title}](${site.origin}/${document.slug}.md): ${document.description}`).join("\n")}
+
+## Questions
+
+${faqs.map((faq) => `### ${faq.question}\n\n${faq.answer}${faq.link ? ` [${faq.link.text}](${new URL(faq.link.path, site.origin).href}).` : ""}`).join("\n\n")}
 `;
   const files: Record<string, string | Uint8Array> = {
     "index.html": withShareTags(options.home, home),
@@ -105,6 +127,7 @@ ${documents.map((document) => `- [${document.title}](${site.origin}/${document.s
               components: [
                 { "/": "/spots/*", comment: "A spot opens in the app" },
                 { "/": "/collections/*", comment: "A collection opens in the app" },
+                { "/": "/connect/*", comment: "Approving an AI agent's connection opens in the app" },
               ],
             },
           ],
@@ -114,8 +137,11 @@ ${documents.map((document) => `- [${document.title}](${site.origin}/${document.s
       2,
     )}\n`,
     // Served by path: Apple fetches the association file without an extension.
+    // Permanent, so search engines keep one address per page; the assets' own html_handling redirects answer 307.
     _redirects: `/.well-known/apple-app-site-association /apple-app-site-association.json 200
 /collections/* /collection 200
+/index.html / 301
+${documents.flatMap(({ slug }) => [`/${slug}/ /${slug} 301`, `/${slug}.html /${slug} 301`]).join("\n")}
 `,
     "404.html": layout({
       title: `Not found · ${site.name}`,
@@ -146,6 +172,11 @@ ${headerLines(securityHeaders())}
 /cards/spot/*
   ! Cache-Control
   Cache-Control: public, max-age=604800
+/maps/*
+  Cache-Control: public, max-age=3600
+/${mapFiles.worker}
+  ! Content-Security-Policy
+  Content-Security-Policy: ${mapWorkerPolicy}
 /favicon.ico
   Cache-Control: public, max-age=86400
 /favicon.png
@@ -156,6 +187,7 @@ ${headerLines(securityHeaders())}
   Cache-Control: public, max-age=604800
 `,
     ...Object.fromEntries(spotCardParts),
+    ...(await mapAssets()),
   };
   for (const card of [home, spot, ...texts.map((document) => document.card)]) {
     files[card.file] = card.bytes;

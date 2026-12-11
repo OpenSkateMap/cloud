@@ -1,0 +1,129 @@
+import { html, raw } from "hono/html";
+import { renderSVG } from "uqr";
+
+import { appIconDataURL } from "./connect-icon.ts";
+
+export const CONNECT_ASSETS = { stylesheet: "/oauth/connect.css", script: "/oauth/connect.js" } as const;
+
+/** Only our own stylesheet and script run here: no inline style or script, so the policy never needs `unsafe-inline`. */
+export const CONNECT_PAGE_POLICY =
+  "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export const pageHeaders = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": CONNECT_PAGE_POLICY,
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "X-Robots-Tag": "noindex",
+} as const;
+
+export const connectStylesheet = `:root { color-scheme: light dark; --bg: #fff; --fg: #000; --secondary: #333; --muted: #6b6b6b; --rule: rgba(0, 0, 0, 0.08); --panel-shadow: 0 10px 30px rgba(0, 0, 0, 0.1); }
+@media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #fff; --secondary: #d0d0d0; --muted: #8e8e93; --rule: rgba(255, 255, 255, 0.12); --panel-shadow: none; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { flex: 1; width: 100%; max-width: 400px; margin: 0 auto; padding: max(56px, env(safe-area-inset-top)) 20px 32px; text-align: center; }
+.icon { display: block; width: 64px; height: 64px; margin: 0 auto 24px; border-radius: 14px; }
+h1 { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 12px; }
+.lede { font-size: 17px; color: var(--secondary); margin: 0 0 32px; }
+.qr { width: 216px; margin: 0 auto 28px; padding: 12px; border-radius: 20px; background: #fff; box-shadow: var(--panel-shadow), 0 0 0 1px var(--rule); }
+.qr svg { display: block; width: 100%; height: auto; }
+.steps { list-style: none; counter-reset: step; padding: 0; margin: 0 auto; text-align: left; display: grid; gap: 12px; width: fit-content; }
+.steps li { counter-increment: step; display: flex; align-items: center; gap: 12px; }
+.steps li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 13px; font-weight: 600; line-height: 24px; text-align: center; }
+.button { display: none; width: 100%; padding: 15px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 17px; font-weight: 600; text-decoration: none; }
+.status { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 1.45em; margin: 32px 0 0; color: var(--muted); }
+.status::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--muted); animation: spin 0.9s linear infinite; }
+.status.done::before { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .status::before { animation: none; } }
+@media (hover: none) and (pointer: coarse) { .qr, .steps { display: none; } .button { display: block; } }
+footer { padding: 16px 20px max(20px, env(safe-area-inset-bottom)); text-align: center; font-size: 13px; color: var(--muted); }
+footer a { color: inherit; text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+`;
+
+export const connectScript = `"use strict";
+(function () {
+  var main = document.querySelector("main[data-status]");
+  var status = document.getElementById("status");
+  if (!main || !status) return;
+  var lines = {
+    approved: "Connected. Taking you back…",
+    denied: "Not connected. Taking you back…",
+    expired: "This request expired. Connect again from your agent.",
+    failed: "Something went wrong. Connect again from your agent.",
+  };
+  function poll() {
+    fetch(main.getAttribute("data-status"), { credentials: "same-origin", cache: "no-store" })
+      .then(function (response) { return response.json(); })
+      .then(function (answer) {
+        if (answer.state === "pending") return setTimeout(poll, 2000);
+        status.textContent = lines[answer.state] || lines.failed;
+        status.classList.add("done");
+        if (answer.redirect) window.location.assign(answer.redirect);
+      })
+      .catch(function () { setTimeout(poll, 4000); });
+  }
+  setTimeout(poll, 2000);
+})();
+`;
+
+function page(title: string, body: ReturnType<typeof html>) {
+  return html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>${title}</title>
+<link rel="stylesheet" href="${CONNECT_ASSETS.stylesheet}">
+</head>
+<body>
+${body}
+<footer><a href="https://openskatemap.app/terms">Terms of Use</a> · <a href="https://openskatemap.app/privacy">Privacy Policy</a></footer>
+</body>
+</html>`;
+}
+
+export interface ConnectPageInput {
+  readonly clientName: string;
+  readonly webLink: string;
+  readonly appLink: string;
+  readonly statusUrl: string;
+}
+
+const icon = html`<img class="icon" src="${appIconDataURL}" alt="" width="64" height="64">`;
+
+export function connectPage(input: ConnectPageInput) {
+  const qr = renderSVG(input.webLink, { border: 0 });
+  return page(
+    `Connect ${input.clientName} · OpenSkateMap`,
+    html`<main data-status="${input.statusUrl}">
+${icon}
+<h1>Connect ${input.clientName}</h1>
+<p class="lede">${input.clientName} will add and edit spots on OpenSkateMap as you. You can disconnect it anytime in the app.</p>
+<div class="qr" role="img" aria-label="QR code that opens this request in OpenSkateMap">${raw(qr)}</div>
+<ol class="steps">
+<li>Scan the QR code with your iPhone camera</li>
+<li>Tap Allow in OpenSkateMap</li>
+</ol>
+<a class="button" href="${input.appLink}">Open OpenSkateMap</a>
+<p class="status" id="status" aria-live="polite">Waiting for you to allow…</p>
+</main>
+<script src="${CONNECT_ASSETS.script}"></script>`,
+  );
+}
+
+export function messagePage(title: string, message: string) {
+  return page(
+    `${title} · OpenSkateMap`,
+    html`<main>
+${icon}
+<h1>${title}</h1>
+<p class="lede">${message}</p>
+</main>`,
+  );
+}

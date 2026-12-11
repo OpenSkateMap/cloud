@@ -4,7 +4,7 @@ import path from "node:path";
 import { renderFontMetrics } from "../scripts/font-metrics.ts";
 import { spotCardPartFiles } from "../site/cards.ts";
 import { imageSize } from "./image-size.ts";
-import { SpotCardSchema } from "../src/index.ts";
+import { SpotCardSchema } from "../src/handler.ts";
 import { fitTitle, inkWidth, layOutSpotCard, measure, spotCardColumn, spotCardParts, spotCardSize, spotCardTile, spotKinds } from "../site/spot-card-layout.ts";
 
 const { width } = spotCardColumn;

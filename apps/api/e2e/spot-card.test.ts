@@ -56,6 +56,7 @@ describe.skipIf(!e2eUrl)("spot card (database)", () => {
       title: "Southbank Undercroft",
       kind: "plaza",
       city: `Card City ${tag}`,
+      citySlug: `e2e-card-${tag}`,
       cover: { key: `photos/${tag}-0.jpg`, width: 1600, height: 1200, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" },
       version: stored!.version,
     });

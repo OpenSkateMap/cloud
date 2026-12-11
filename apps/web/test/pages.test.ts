@@ -5,6 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { pageStylesheet } from "../site/layout.ts";
 import { buildPages, documentMarkdown } from "../site/pages.ts";
+import { faqs, home } from "../site/home.ts";
 import { imageSize } from "./image-size.ts";
 
 const landing = `<!doctype html><html lang="en"><head><title>OpenSkateMap</title></head><body><a href="/terms">Terms</a> <a href="/privacy">Privacy</a></body></html>`;
@@ -155,6 +156,21 @@ describe("buildPages", () => {
     expect(headers).not.toContain("unsafe-inline");
     expect(headers).toContain("/collections/*\n  X-Robots-Tag: noindex");
     expect(await read("spot.html")).toContain('<meta name="robots" content="noindex">');
+    await rm(directory, { recursive: true });
+  });
+
+  test("the agents' text and the home page's twin answer every landing question, with absolute links", async () => {
+    const { directory, read } = await build();
+    for (const file of ["llms.txt", "index.md"]) {
+      const text = await read(file);
+      for (const faq of faqs) expect(text).toContain(`### ${faq.question}\n\n${faq.answer}`);
+      expect(text).toContain("[See every city](https://openskatemap.app/cities).");
+      expect(text).not.toContain("\u2014");
+    }
+    const html = await read("index.html");
+    expect(html).toContain(`<meta name="twitter:title" content="${home.title}">`);
+    expect(html).toContain('<meta property="og:locale" content="en_US">');
+    expect(html).toMatch(/<meta name="twitter:image" content="https:\/\/openskatemap\.app\/cards\/home\.[0-9a-f]{10}\.jpg">/);
     await rm(directory, { recursive: true });
   });
 

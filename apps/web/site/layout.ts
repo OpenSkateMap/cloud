@@ -70,6 +70,7 @@ export function shareTags(options: { title: string; description: string; card: S
   const tags: [string, string, string][] = [
     ["property", "og:type", "website"],
     ["property", "og:site_name", site.name],
+    ["property", "og:locale", "en_US"],
     ["property", "og:title", options.title],
     ["property", "og:description", options.description],
     ...(options.url === undefined ? [] : [["property", "og:url", options.url] as [string, string, string]]),
@@ -79,6 +80,9 @@ export function shareTags(options: { title: string; description: string; card: S
     ["property", "og:image:height", String(options.card.height ?? shareImageSize.height)],
     ["property", "og:image:alt", options.card.alt],
     ["name", "twitter:card", "summary_large_image"],
+    ["name", "twitter:title", options.title],
+    ["name", "twitter:description", options.description],
+    ["name", "twitter:image", options.card.url],
     ["name", "twitter:image:alt", options.card.alt],
   ];
   return tags.map(([attribute, key, value]) => `<meta ${attribute}="${key}" content="${escapeHTML(value)}">`).join("\n");

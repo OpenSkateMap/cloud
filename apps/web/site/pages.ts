@@ -5,7 +5,7 @@ import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.t
 import { cardFonts } from "./fonts.ts";
 import { landingPolicy, layout, securityHeaders, shareTags } from "./layout.ts";
 import { documents } from "./documents.ts";
-import { home as homeCopy } from "./home.ts";
+import { faqs, home as homeCopy } from "./home.ts";
 import { contactText, site } from "./site.ts";
 
 const contentDirectory = path.join(import.meta.dirname, "../content");
@@ -63,6 +63,10 @@ export async function buildPages(directory: string, options: { home: string; con
 ## Pages
 
 ${documents.map((document) => `- [${document.title}](${site.origin}/${document.slug}.md): ${document.description}`).join("\n")}
+
+## Questions
+
+${faqs.map((faq) => `### ${faq.question}\n\n${faq.answer}${faq.link ? ` [${faq.link.text}](${new URL(faq.link.path, site.origin).href}).` : ""}`).join("\n\n")}
 `;
   const files: Record<string, string | Uint8Array> = {
     "index.html": withShareTags(options.home, home),

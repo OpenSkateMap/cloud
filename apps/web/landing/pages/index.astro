@@ -17,7 +17,7 @@ import testflightIcon from "../assets/icons/testflight.png";
 import emptyRail from "../assets/street/empty-rail.jpg";
 import southbank from "../assets/street/southbank-undercroft.jpg";
 import credits from "../assets/street/credits.json";
-import { home } from "../../site/home.ts";
+import { faqs, home } from "../../site/home.ts";
 import discover from "../assets/screens/discover.png";
 import discoverLifted from "../assets/screens/discover-lifted.png";
 import spot from "../assets/screens/spot.png";
@@ -28,7 +28,6 @@ import collection from "../assets/screens/collection.png";
 const testFlight = "https://testflight.apple.com/join/3pFyeYVS";
 
 const app = {
-  "@context": "https://schema.org",
   "@type": "MobileApplication",
   name: "OpenSkateMap",
   url: "https://openskatemap.app/",
@@ -41,6 +40,22 @@ const app = {
   screenshot: await Promise.all([discover, spot, newSpot, review, collection].map(async (src) => new URL((await getImage({ src, width: 660, format: "webp" })).src, Astro.site).href)),
 };
 const github = "https://github.com/OpenSkateMap";
+const absolute = (path: string) => new URL(path, Astro.site).href;
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", name: "OpenSkateMap", url: "https://openskatemap.app/", description: home.description, inLanguage: "en" },
+    app,
+    {
+      "@type": "FAQPage",
+      mainEntity: faqs.map((faq) => ({
+        "@type": "Question",
+        name: faq.question,
+        acceptedAnswer: { "@type": "Answer", text: faq.link ? `${faq.answer} ${faq.link.text}: ${absolute(faq.link.path)}` : faq.answer },
+      })),
+    },
+  ],
+};
 
 
 const heroPins = [
@@ -89,7 +104,7 @@ const promises = [
     <link rel="icon" type="image/png" href="/favicon.png" sizes="96x96" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="sitemap" href="/sitemap-index.xml" />
-    <script is:inline type="application/ld+json" set:html={JSON.stringify(app)} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body>
     <header class="nav">
@@ -298,6 +313,18 @@ const promises = [
             </li>
           ))}
         </ul>
+      </section>
+
+      <section class="faq wrap" id="faq">
+        <h2>Questions</h2>
+        <dl>
+          {faqs.map((faq) => (
+            <div>
+              <dt>{faq.question}</dt>
+              <dd>{faq.answer}{faq.link && <Fragment> <a href={faq.link.path}>{faq.link.text}</a>.</Fragment>}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section class="close wrap">

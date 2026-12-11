@@ -110,7 +110,8 @@ function pin(properties: PinProperties) {
     image.width = 40;
     image.height = 40;
     button.append(image);
-  } else {
+  } else if (Object.hasOwn(glyphs, properties.kind)) {
+    // INVARIANT: pins.json is cached apart from this script, so an older answer may name no kind.
     button.dataset.kind = properties.kind;
     button.append(glyph(properties.kind));
   }

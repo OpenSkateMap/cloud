@@ -111,10 +111,42 @@ function pin(properties: PinProperties) {
     image.height = 40;
     button.append(image);
   } else {
-    // CSSOM, not a style attribute: the page's policy allows it.
-    button.style.backgroundColor = properties.color;
+    button.dataset.kind = properties.kind;
+    button.append(glyph(properties.kind));
   }
   return button;
+}
+
+/** A spot without a photo: its kind's mark on the kind's tile colours (the page's stylesheet), as the app draws it. */
+const glyphs: Record<PinProperties["kind"], { stroke?: string; fill?: string }> = {
+  street: { stroke: "M7 3 5 21M17 3l2 18M12 4v3M12 10.5v3M12 17v3" },
+  park: { stroke: "M3 10.5c1 1.6 2.2 2.2 3.6 2.2h10.8c1.4 0 2.6-.6 3.6-2.2", fill: "M5.4 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0ZM14.8 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0Z" },
+  diy: { stroke: "M13 11 5 19", fill: "M9.5 7.5 14 3l7 7-2.2 2.2-2.6-1.4-2.5 2.5z" },
+  plaza: { fill: "M12 3.5 21 8.5H3zM5 10.5h3v7H5zM10.5 10.5h3v7h-3zM16 10.5h3v7h-3zM3 19h18v2H3z" },
+};
+
+function glyph(kind: PinProperties["kind"]) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const { stroke, fill } = glyphs[kind];
+  if (stroke) {
+    const path = document.createElementNS(namespace, "path");
+    path.setAttribute("d", stroke);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "2.4");
+    path.setAttribute("stroke-linecap", "round");
+    svg.append(path);
+  }
+  if (fill) {
+    const path = document.createElementNS(namespace, "path");
+    path.setAttribute("d", fill);
+    path.setAttribute("fill", "currentColor");
+    svg.append(path);
+  }
+  return svg;
 }
 
 function card(properties: PinProperties) {

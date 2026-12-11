@@ -344,10 +344,10 @@ describe("the site's Worker", () => {
         meta: "Plaza · ledges, banks",
         pin: "https://images.openskatemap.app/cdn-cgi/image/width=96,fit=cover,format=auto/photos/cover.jpg",
         photo: "https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg",
-        color: "#bf5af2",
+        kind: "plaza",
       },
     });
-    expect(pins.features[1]?.properties).toMatchObject({ pin: null, photo: null, meta: "Street", color: "#0a84ff" });
+    expect(pins.features[1]?.properties).toMatchObject({ pin: null, photo: null, meta: "Street", kind: "street" });
     const every = (await (await createHandler()(new Request("https://openskatemap.app/cities/pins.json"), env, context())).json()) as Pins;
     expect(every.features).toHaveLength(2);
     expect(apiCalls.map((request) => new URL(request.url).pathname)).toEqual(["/v1/city-guides/london", "/v1/spot-pins"]);

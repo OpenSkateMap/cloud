@@ -33,7 +33,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[]; map
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-gjWEOgcu+RIkr2Zb6yzcxTf7GEZ4EmuhXm0bsdZ6U1s=", text: `
+export const pageStylesheet = { hash: "sha256-2B/GPrsYrGSMmz8kM3ANEC2kKeItO3zXO7ib9ylxjaU=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -79,6 +79,18 @@ body { overflow-x: clip; }
 @media (min-width: 1100px) { .map { border-radius: 18px; overflow: hidden; } }
 .pin { display: block; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #ddd; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28); cursor: pointer; overflow: hidden; }
 .pin img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pin svg { display: block; width: 20px; height: 20px; margin: auto; }
+.pin[data-kind] { display: flex; align-items: center; justify-content: center; }
+.pin[data-kind="street"] { background: #f5520a; color: #16130f; }
+.pin[data-kind="plaza"] { background: #e7e1d6; color: #16130f; }
+.pin[data-kind="park"] { background: #6b797d; color: #f1ede5; }
+.pin[data-kind="diy"] { background: #23201c; color: #f5520a; }
+@media (prefers-color-scheme: dark) {
+  .pin[data-kind="street"] { background: #d94a0b; color: #120f0c; }
+  .pin[data-kind="plaza"] { background: #3a3631; color: #e7e1d6; }
+  .pin[data-kind="park"] { background: #3e494b; color: #e7e1d6; }
+  .pin[data-kind="diy"] { background: #171513; color: #f5520a; }
+}
 .pin-card { display: block; width: 200px; color: #111; text-decoration: none; font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 .pin-card img { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: 8px; margin: 0 0 8px; }
 .pin-card b { display: block; }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { escapeHTML, layout } from "../site/layout.ts";
 import { site } from "../site/site.ts";
-import { kindColors, kindTitles, spotKinds } from "../site/spot-card-layout.ts";
+import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
 import type { Pins } from "../map/pins.ts";
 
 const CoverSchema = z.object({ key: z.string(), width: z.int(), height: z.int(), thumbhash: z.string() });
@@ -61,7 +61,7 @@ export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[
         meta: [kindTitles[pin.kind], pin.obstacles?.join(", ")].filter(Boolean).join(" · "),
         pin: pin.cover ? pinURL(pin.cover.key) : null,
         photo: pin.cover ? photoURL(pin.cover.key) : null,
-        color: kindColors[pin.kind],
+        kind: pin.kind,
       },
     })),
   };

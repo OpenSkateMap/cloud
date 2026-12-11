@@ -15,7 +15,6 @@ import {
   claimConnect,
   connectRequest,
   connectionSessionAgent,
-  displayConnectCode,
   normalizeConnectCode,
   startConnect,
 } from "../services/connect.ts";
@@ -86,8 +85,6 @@ export const oauth = new Hono<AppEnv>()
     return c.html(
       connectPage({
         clientName: request.value.clientName,
-        code,
-        displayCode: displayConnectCode(code),
         webLink: `${WEB_ORIGIN}/connect/${code}`,
         appLink: `openskatemap://connect/${code}`,
         statusUrl: `${STATUS_PATH}?code=${code}`,

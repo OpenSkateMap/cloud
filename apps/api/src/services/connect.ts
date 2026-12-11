@@ -27,8 +27,6 @@ export function newConnectCode(): string {
 /** Accepts what a person may type: lower case, spaces or a dash between the halves. */
 export const normalizeConnectCode = (raw: string) => raw.toUpperCase().replace(/[\s-]/g, "");
 
-export const displayConnectCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
-
 export async function hashSecret(secret: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");

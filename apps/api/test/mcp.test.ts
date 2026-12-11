@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { isAllowedRedirect } from "../src/auth/oauth.ts";
 import { fetchPublic, isPublicHost } from "../src/lib/public-fetch.ts";
 import { callsWriteTool } from "../src/routes/mcp.ts";
-import { displayConnectCode, newConnectCode, normalizeConnectCode } from "../src/services/connect.ts";
+import { newConnectCode, normalizeConnectCode } from "../src/services/connect.ts";
 
 describe("public URLs only", () => {
   test("loopback, private, link-local, reserved and local names are refused", () => {
@@ -38,7 +38,7 @@ describe("connect codes", () => {
   test("eight unambiguous letters, read back however they're typed", () => {
     const code = newConnectCode();
     expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
-    expect(normalizeConnectCode(displayConnectCode(code).toLowerCase())).toBe(code);
+    expect(normalizeConnectCode(`${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase())).toBe(code);
   });
 });
 

@@ -521,6 +521,9 @@ Everything that pages goes to the maintainers' alert inbox (Cloudflare notificat
 - **Workers Issues** (`observability.issues` on both Workers) groups production failures (exceptions, failed
   invocations, error logs); automations email on an issue's first occurrence and when one comes back after a quiet
   day (policy "OpenSkateMap: a Worker fails in production"). `cf observability issues list` shows them.
+  Bot probes (`/.env`, `/.git/config`, `phpinfo.php`) never reach the API: the zone's custom WAF rule "API: block
+  vulnerability scanners" blocks them outside `/v1/`. Issues of type `security` ("Potential vulnerability scan") are
+  set to ignored, so a new scanner pattern emails once; extend the rule rather than leave it active.
 - **Uptime**: the web Worker's cron (every 5 minutes, `checkAPIHealth`) calls `https://api.openskatemap.app/v1/health`
   from outside the API; a failure throws, so it becomes an Issue and an email. (The Free zone plan has no health checks.)
 - **Certificates**: "OpenSkateMap: certificate problem" (Universal SSL events). **Images**: the transformations-cap email

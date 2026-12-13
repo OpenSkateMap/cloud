@@ -33,7 +33,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[]; map
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-2B/GPrsYrGSMmz8kM3ANEC2kKeItO3zXO7ib9ylxjaU=", text: `
+export const pageStylesheet = { hash: "sha256-0I0fe1R4XiDe1Z3ICkP8go36h/sas0m7OxYLKjS9Y50=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -50,6 +50,8 @@ em { color: var(--muted); }
 ul { padding-left: 1.2em; }
 li { margin: 6px 0; }
 a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+code { font: 0.85em/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--rule); white-space: pre-wrap; }
 footer { border-top: 1px solid var(--rule); padding-top: 16px; color: var(--muted); font-size: 15px; }
 footer a { color: var(--muted); }
 .display { font-size: min(12vw, 84px); line-height: 0.9; font-weight: 800; font-stretch: 75%; text-transform: uppercase; letter-spacing: -0.01em; margin: 18vh 0 20px; }

@@ -18,11 +18,11 @@ async function build(contact?: string) {
 }
 
 describe("buildPages", () => {
-  test("writes the landing page, the legal texts and support with their markdown twins, the 404 page, the cards and the headers", async () => {
+  test("writes the landing page, the legal texts, support and the agents page with their markdown twins, the 404 page, the cards and the headers", async () => {
     const { directory, files } = await build();
     const cards = files.filter((file) => file.startsWith("cards/") && !file.startsWith("cards/spot/"));
     expect(cards.map((file) => file.replace(/\.[0-9a-f]{10}\.jpg$/, "")).sort()).toEqual(
-      ["cards/home", "cards/privacy", "cards/spot", "cards/support", "cards/terms"],
+      ["cards/agents", "cards/home", "cards/privacy", "cards/spot", "cards/support", "cards/terms"],
     );
     expect(files.filter((file) => file.startsWith("cards/spot/")).sort()).toEqual([
       "cards/spot/base.jpg",
@@ -44,6 +44,8 @@ describe("buildPages", () => {
         "maps/maplibre-gl-worker.mjs",
         "404.html",
         "_headers",
+        "agents.html",
+        "agents.md",
         "_redirects",
         "apple-app-site-association.json",
         "collection.html",
@@ -65,7 +67,7 @@ describe("buildPages", () => {
 
   test("a markdown twin is the text its page renders, with the contact filled in", async () => {
     const { directory, read } = await build("hello@example.com");
-    for (const slug of ["privacy", "terms", "support"]) {
+    for (const slug of ["privacy", "terms", "support", "agents"]) {
       const markdown = await read(`${slug}.md`);
       expect(markdown).toBe(await documentMarkdown(slug, "hello@example.com"));
       expect(markdown).not.toContain("{{");
@@ -111,7 +113,7 @@ describe("buildPages", () => {
         "/.well-known/apple-app-site-association /apple-app-site-association.json 200",
         "/collections/* /collection 200",
         "/index.html / 301",
-        ...["privacy", "terms", "support"].flatMap((slug) => [`/${slug}/ /${slug} 301`, `/${slug}.html /${slug} 301`]),
+        ...["privacy", "terms", "support", "agents"].flatMap((slug) => [`/${slug}/ /${slug} 301`, `/${slug}.html /${slug} 301`]),
         "",
       ].join("\n"),
     );
@@ -121,7 +123,7 @@ describe("buildPages", () => {
 
   test("every page shares as a large card: an absolute, fingerprinted 1.91:1 JPEG small enough for WhatsApp, sized as its tags say", async () => {
     const { directory, read } = await build();
-    const pages = { "index.html": "home", "privacy.html": "privacy", "terms.html": "terms", "support.html": "support", "spot.html": "spot", "404.html": "home" };
+    const pages = { "index.html": "home", "privacy.html": "privacy", "terms.html": "terms", "support.html": "support", "agents.html": "agents", "spot.html": "spot", "404.html": "home" };
     for (const [page, card] of Object.entries(pages)) {
       const html = await read(page);
       const image = html.match(/<meta property="og:image" content="https:\/\/openskatemap\.app\/(cards\/[^"]+)">/)?.[1];

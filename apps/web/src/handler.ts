@@ -149,7 +149,7 @@ function proxyAnalytics(request: Request, url: URL) {
 }
 
 // Pages with a Markdown twin, which the Worker sees first (`runWorkerFirst`) to answer `Accept: text/markdown`.
-export const markdownTwins: Record<string, string> = { "/": "/index.md", "/privacy": "/privacy.md", "/terms": "/terms.md", "/support": "/support.md" };
+export const markdownTwins: Record<string, string> = { "/": "/index.md", "/privacy": "/privacy.md", "/terms": "/terms.md", "/support": "/support.md", "/agents": "/agents.md" };
 
 async function serveStatic(env: WorkerEnv, request: Request, url: URL) {
   const twin = markdownTwins[url.pathname];

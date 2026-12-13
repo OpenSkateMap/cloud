@@ -233,4 +233,22 @@ describe.skipIf(!e2eUrl)("the app-directory reviewer signs in with a password; t
     const asReviewer = JSON.parse((await raw(`/v1/spots?ids=${publicSpot}`, { headers: reviewer.bearer })).text).data.spots[0];
     expect(asReviewer.myLastCheckedAt).toBeString();
   });
+  test("the reviewer's never-decided writes don't block a rider's report or the same clip", async () => {
+    const knobbed = await tool("edit_spot", { spotId: publicSpot, changes: { condition: "knobbed" } });
+    expect(knobbed.structuredContent).toMatchObject({ status: "pending" });
+    const report = await raw(`/v1/spots/${publicSpot}/checks`, {
+      method: "POST",
+      headers: { ...rider.bearer, "content-type": "application/json" },
+      body: JSON.stringify({ answer: "knobbed" }),
+    });
+    expect(report.status).toBe(200);
+    expect(JSON.parse(report.text).data.editId).toBeString();
+
+    const sameClip = await raw(`/v1/spots/${publicSpot}/videos/${crypto.randomUUID()}`, {
+      method: "PUT",
+      headers: { ...rider.bearer, "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://www.instagram.com/reel/E2eReviewerClip1/" }),
+    });
+    expect(sameClip.status).toBe(200);
+  });
 });

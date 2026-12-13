@@ -96,6 +96,7 @@ const otherReportWaiting = async (db: Database, spotId: string, checkId: string)
       eq(submission.status, "pending"),
       sql`'condition' = any(${submission.changedFields})`,
       ne(submission.id, checkId),
+      notByTestAccount(submission.submittedBy),
     ),
   )) > 0;
 

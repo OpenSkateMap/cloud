@@ -43,6 +43,11 @@ export default defineConfig({
       APPLE_BUNDLE_IDS: bindings.text("com.ertembiyik.openskatemap,com.ertembiyik.openskatemap.dev"),
       // Google ID tokens' accepted audiences: the iOS client, then the web client.
       GOOGLE_CLIENT_IDS: bindings.text("636424644662-dvjiko9tutmcc29gupvd5ugvii7mgo6f.apps.googleusercontent.com"),
+      // Web sign-in on the agents' connect page (AGENTS.md → AI agents): secrets only so each provider stays off until
+      // its console side exists; the Services ID and the web client id aren't confidential.
+      APPLE_WEB_SERVICES_ID: bindings.secret(),
+      GOOGLE_WEB_CLIENT_ID: bindings.secret(),
+      GOOGLE_WEB_CLIENT_SECRET: bindings.secret(),
       // Email Service; the sender's domain must be onboarded for Email Sending (AGENTS.md → Sign-in codes).
       EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["signin@openskatemap.app"] }),
       // `log` (local dev, tests) prints sign-in codes instead of mailing them.

@@ -1,14 +1,15 @@
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { AppEnv } from "../env.ts";
-import { overBudget } from "../middleware/rate-limit.ts";
+import { spendBudget } from "../middleware/rate-limit.ts";
 import { CODE_LIFETIME_MINUTES, type CodePurpose, issueCode } from "../services/email-codes.ts";
 import { parseAuthSettings } from "./auth-settings.ts";
+import type { AppError } from "./errors.ts";
 import { logFailure } from "./log.ts";
 import { respondError } from "./respond.ts";
 import { err, ok, type Result } from "./result.ts";
 
-const EmailSchema = z
+export const EmailSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -53,20 +54,25 @@ export async function sendSignInCode(env: CodeMailEnv, to: string, code: string)
   }
 }
 
-/** Mails a fresh code to `email`; answers 204 whether or not anyone uses the address. */
-export async function mailCode(c: Context<AppEnv>, purpose: CodePurpose, email: string) {
-  const refused = await overBudget(c, "OUTREACH_LIMITER", `email-code:${email}`, "Too many codes for this address");
-  if (refused) return refused;
+/** Mails a fresh code to `email`, the same whether or not anyone uses the address. */
+export async function mailFreshCode(c: Context<AppEnv>, purpose: CodePurpose, email: string): Promise<Result<void, AppError>> {
+  const spent = await spendBudget(c, "OUTREACH_LIMITER", `email-code:${email}`, "Too many codes for this address");
+  if (spent) return err(spent);
   const settings = parseAuthSettings(c.env);
   if (!settings) {
     console.error("Auth settings are missing or invalid");
-    return respondError(c, { code: "internal_error", message: "Something went wrong on our side" });
+    return err({ code: "internal_error", message: "Something went wrong on our side" });
   }
   const issued = await issueCode(c.var.database.db, settings.secret, purpose, email);
   if (issued.isErr()) {
-    return respondError(c, { code: "rate_limited", message: "A code is on its way; wait before asking again", details: { retry_after_seconds: issued.error.retryAfterSeconds } });
+    return err({ code: "rate_limited", message: "A code is on its way; wait before asking again", details: { retry_after_seconds: issued.error.retryAfterSeconds } });
   }
   const sent = await sendSignInCode(c.env, email, issued.value);
-  if (sent.isErr()) return respondError(c, { code: "unavailable", message: "We couldn't send the code right now" });
-  return c.body(null, 204);
+  return sent.isErr() ? err({ code: "unavailable", message: "We couldn't send the code right now" }) : ok(undefined);
+}
+
+/** Answers 204 once the code is on its way. */
+export async function mailCode(c: Context<AppEnv>, purpose: CodePurpose, email: string) {
+  const mailed = await mailFreshCode(c, purpose, email);
+  return mailed.isErr() ? respondError(c, mailed.error) : c.body(null, 204);
 }

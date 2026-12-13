@@ -14,6 +14,12 @@ BUZZKIT_IDENTITY_SECRET=
 POSTHOG_PERSONAL_API_KEY=
 # Google ID token audiences (comma list: iOS client, web client). Placeholders keep Google sign-in refusing tokens.
 GOOGLE_CLIENT_IDS=REPLACE-ios.apps.googleusercontent.com,REPLACE-web.apps.googleusercontent.com
+# Web sign-in on the agents' connect page (AGENTS.md → AI agents). Empty turns each provider off. Apple needs a
+# Services ID whose return URL is this origin's /oauth/connect/callback/apple (https only); Google a web OAuth client
+# with /oauth/connect/callback/google as an authorized redirect URI.
+APPLE_WEB_SERVICES_ID=
+GOOGLE_WEB_CLIENT_ID=
+GOOGLE_WEB_CLIENT_SECRET=
 # The app-directory reviewer's sign-in on the connect page (AGENTS.md → AI agents). Empty turns it off. Locally, any
 # email the seed made a test account (`bun run --filter @openskatemap/api seed:reviewer`) and 24+ random characters:
 #   openssl rand -base64 24

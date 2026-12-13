@@ -5,7 +5,9 @@ import { appIconDataURL } from "./connect-icon.ts";
 
 export const CONNECT_ASSETS = { stylesheet: "/oauth/connect.css", script: "/oauth/connect.js" } as const;
 export const REVIEWER_PATH = "/oauth/connect/reviewer";
-export const REVIEWER_CONSENT_PATH = `${REVIEWER_PATH}/consent`;
+export const CONSENT_PATH = "/oauth/connect/consent";
+export const EMAIL_PATH = "/oauth/connect/email";
+export const EMAIL_VERIFY_PATH = `${EMAIL_PATH}/verify`;
 
 /** Only our own stylesheet and script run here: no inline style or script, so the policy never needs `unsafe-inline`. */
 export const CONNECT_PAGE_POLICY =
@@ -21,7 +23,7 @@ export const pageHeaders = {
   "X-Robots-Tag": "noindex",
 } as const;
 
-/** The reviewer's forms post only to this origin; `same-origin` keeps their real Origin header (`no-referrer` sends `null`). */
+/** The sign-in and consent forms post only to this origin; `same-origin` keeps their real Origin header (`no-referrer` sends `null`). */
 export const formPageHeaders = {
   ...pageHeaders,
   "Content-Security-Policy": CONNECT_PAGE_POLICY.replace("form-action 'none'", "form-action 'self'"),
@@ -50,6 +52,11 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.03e
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .status::before { animation: none; } }
 @media (hover: none) and (pointer: coarse) { .qr, .steps { display: none; } .button { display: block; } }
+.sign-in { display: grid; gap: 12px; margin: 0 0 32px; }
+a.action { display: block; text-align: center; text-decoration: none; }
+.action svg { width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px; }
+.divider { display: flex; align-items: center; gap: 12px; margin: 0 0 28px; font-size: 15px; color: var(--muted); }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
 .reviewer { margin: 24px 0 0; font-size: 13px; }
 .reviewer a { color: var(--muted); text-decoration: none; }
 .reviewer a:hover { text-decoration: underline; }
@@ -110,6 +117,7 @@ ${body}
 }
 
 export interface ConnectPageInput {
+  readonly code: string;
   readonly clientName: string;
   readonly clientHost: string;
   readonly redirectHost: string | null;
@@ -118,7 +126,19 @@ export interface ConnectPageInput {
   readonly webLink: string;
   readonly appLink: string;
   readonly statusUrl: string;
+  /** The web sign-ins that are configured. */
+  readonly webSignIn: { readonly apple: boolean; readonly google: boolean };
+  readonly signInLink: (provider: "apple" | "google") => string;
+  /** Why the last web sign-in didn't go through. */
+  readonly error?: string | undefined;
 }
+
+const appleLogo = raw(
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>',
+);
+const googleLogo = raw(
+  '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+);
 
 const icon = html`<img class="icon" src="${appIconDataURL}" alt="" width="64" height="64">`;
 
@@ -134,6 +154,17 @@ ${icon}
 <h1>Connect ${input.clientName}</h1>
 ${origin(input)}
 <p class="lede">${input.clientName} will add and edit spots on OpenSkateMap as you. You can disconnect it anytime in the app.</p>
+${input.error === undefined ? "" : html`<p class="error" role="alert">${input.error}</p>`}
+<div class="sign-in">
+${input.webSignIn.apple ? html`<a class="action" href="${input.signInLink("apple")}">${appleLogo}Continue with Apple</a>` : ""}
+${input.webSignIn.google ? html`<a class="action quiet" href="${input.signInLink("google")}">${googleLogo}Continue with Google</a>` : ""}
+<form method="post" action="${EMAIL_PATH}">
+<input type="hidden" name="code" value="${input.code}">
+<input type="email" name="email" placeholder="Email" aria-label="Email" autocomplete="email" required>
+<button class="action quiet" type="submit">Continue with Email</button>
+</form>
+</div>
+<p class="divider">or allow it in the app</p>
 <div class="qr" role="img" aria-label="QR code that opens this request in OpenSkateMap">${raw(qr)}</div>
 <ol class="steps">
 <li>Scan the QR code with your iPhone camera</li>
@@ -181,7 +212,7 @@ ${input.failed ? html`<p class="error" role="alert">That email and password don'
   );
 }
 
-export interface ReviewerConsentInput {
+export interface ConsentInput {
   readonly code: string;
   readonly grant: string;
   readonly clientName: string;
@@ -192,7 +223,7 @@ export interface ReviewerConsentInput {
 }
 
 /** What approving in the app shows, as a form: the agent, its host and what it may do. */
-export function reviewerConsentPage(input: ReviewerConsentInput) {
+export function consentPage(input: ConsentInput) {
   const grants = Object.entries(GRANT_LINES).flatMap(([scope, line]) => (input.scopes.includes(scope) ? [line(input.accountName)] : []));
   return page(
     `Connect ${input.clientName} · OpenSkateMap`,
@@ -202,7 +233,7 @@ ${icon}
 ${origin(input)}
 <p class="lede">${input.clientName} will be able to:</p>
 <ul class="grants">${grants.map((line) => html`<li>${line}</li>`)}</ul>
-<form method="post" action="${REVIEWER_CONSENT_PATH}">
+<form method="post" action="${CONSENT_PATH}">
 <input type="hidden" name="code" value="${input.code}">
 <input type="hidden" name="grant" value="${input.grant}">
 <button class="action" type="submit" name="decision" value="allow">Allow</button>
@@ -212,8 +243,8 @@ ${origin(input)}
   );
 }
 
-/** After the reviewer decides: the connect script claims the decision, as it does after a phone approves. */
-export function reviewerDecidedPage(clientName: string, statusUrl: string) {
+/** After a browser sign-in decides: the connect script claims the decision, as it does after a phone approves. */
+export function decidedPage(clientName: string, statusUrl: string) {
   return page(
     `Connect ${clientName} · OpenSkateMap`,
     html`<main data-status="${statusUrl}">
@@ -222,5 +253,23 @@ ${icon}
 <p class="status" id="status" aria-live="polite">Finishing…</p>
 </main>
 <script src="${CONNECT_ASSETS.script}"></script>`,
+  );
+}
+
+export function emailCodePage(input: { code: string; email: string; failed: boolean; note?: string | undefined }) {
+  return page(
+    "Check your email · OpenSkateMap",
+    html`<main>
+${icon}
+<h1>Check your email</h1>
+<p class="lede">Enter the 6-digit code we sent to ${input.email}.</p>
+${input.failed ? html`<p class="error" role="alert">That code is wrong or has expired.</p>` : input.note === undefined ? "" : html`<p class="error" role="alert">${input.note}</p>`}
+<form method="post" action="${EMAIL_VERIFY_PATH}">
+<input type="hidden" name="code" value="${input.code}">
+<input type="hidden" name="email" value="${input.email}">
+<label>Code <input type="text" name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+<button class="action" type="submit">Continue</button>
+</form>
+</main>`,
   );
 }

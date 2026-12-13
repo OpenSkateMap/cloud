@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../env.ts";
+import type { AppError } from "../lib/errors.ts";
 import { respondError } from "../lib/respond.ts";
 
 type LimiterName = { [K in keyof Env]-?: Env[K] extends RateLimit ? K : never }[keyof Env];
@@ -30,10 +31,16 @@ export function clientKey(address: string): string {
     .join(":")}::/64`;
 }
 
-/** Spends one from `key`'s budget: the 429 to answer when it's spent, otherwise undefined. */
-export async function overBudget(c: Context<AppEnv>, limiter: LimiterName, key: string, message: string) {
+/** Spends one from `key`'s budget: the error to answer when it's spent, otherwise undefined. */
+export async function spendBudget(c: Context<AppEnv>, limiter: LimiterName, key: string, message: string): Promise<AppError | undefined> {
   const { success } = await c.env[limiter].limit({ key });
-  return success ? undefined : respondError(c, { code: "rate_limited", message, details: { retry_after_seconds: WINDOW_SECONDS[limiter] } });
+  return success ? undefined : { code: "rate_limited", message, details: { retry_after_seconds: WINDOW_SECONDS[limiter] } };
+}
+
+/** Spends one from `key`'s budget: the 429 to answer when it's spent, otherwise undefined. */
+async function overBudget(c: Context<AppEnv>, limiter: LimiterName, key: string, message: string) {
+  const spent = await spendBudget(c, limiter, key, message);
+  return spent && respondError(c, spent);
 }
 
 function limit(limiter: LimiterName, keyOf: (c: Context<AppEnv>) => string, message: string) {

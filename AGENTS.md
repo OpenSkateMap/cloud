@@ -79,7 +79,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   operation without a token and fails the build unless it answers 401.
 - **Auth** is Better Auth with native Sign in with Apple, Google and emailed codes (`src/auth/create-auth.ts`): the app sends Apple's
   identity token to `POST /v1/auth/apple`, verified against Apple's keys with our bundle ids as audience. Better
-  Auth's HTTP routes are not mounted, except the OAuth server's (see AI agents); the typed `/v1` routes call `auth.api` in-process.
+  Auth's HTTP routes are not mounted, except the OAuth server's (see AI agents; the connect page's web sign-in is our own); the typed `/v1` routes call `auth.api` in-process.
   **One account per sign-in, never by email alone** (`src/services/sign-in-methods.ts`): every sign-in is an `account`
   row, `(provider_id, account_id)` unique (migration 0042); email sign-in is provider `email` with the normalized address
   as `account_id`. Google's ID token (`POST /v1/auth/google`, audiences `GOOGLE_CLIENT_IDS`) and an emailed code
@@ -278,7 +278,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   |---|---|---|---|
   | (per address) | everything under `/v1`, before anything else | `ADDRESS_LIMITER` (1005) | 3,000/min per IP or IPv6 /64 |
   | (per account, or address without a token) | everything under `/v1` | `API_LIMITER` (1001) | 600/min |
-  | (per address) | `POST /v1/auth/apple`, `/google`, `/email`, both email code requests, the reviewer's password | `AUTH_LIMITER` (1002) | 20/min |
+  | (per address) | `POST /v1/auth/apple`, `/google`, `/email`, both email code requests, the reviewer's password, the connect page's email forms | `AUTH_LIMITER` (1002) | 20/min |
   | (per address) | anonymous `POST /mcp` | `MCP_LIMITER` (1006) | 3,000/min |
   | (per rider and agent) | signed-in `POST /mcp` | `API_LIMITER` (1001), `mcp:<userId>:<clientId>` | 600/min |
   | (per email) | both email code requests | `OUTREACH_LIMITER` (1004) | 10/min, and one per 30 s |
@@ -540,23 +540,44 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `cursor.com/oauth/mcp-client.json`) or loopback (`isAllowedRedirect`); never a host wildcard or a custom scheme. `src/routes/oauth.ts` mounts only the discovery documents (`/.well-known/oauth-protected-resource[/mcp]`,
   `/.well-known/oauth-authorization-server[/api/auth]`) and `/api/auth/oauth2/{authorize,token,revoke,introspect}`, `/api/auth/jwks`
   and our own `/api/auth/error`.
-- **Approve on your phone** instead of a web sign-in (riders sign in only in the app, with Apple, Google or an emailed code): the login page
-  (`/oauth/connect`, strict CSP, stylesheet and script served beside it) checks Better Auth's signed query, stores it under an
-  8-letter code (`oauth_connect_code`, 10 minutes, single use) and shows the code, a QR of `https://openskatemap.app/connect/<code>`
-  (an app link; the site's fallback page offers `openskatemap://connect/<code>`) and an Open OpenSkateMap button. The app calls
-  `GET /v1/connect/{code}` and `POST …/approve` or `…/deny`; the page polls `/oauth/connect/status`, and the browser holding the
-  code's cookie claims the decision once: the Worker makes the connection's own session (never handed out, marked by its user
-  agent) and calls Better Auth's consent in-process, so approving in the app is the consent, and redirects to the client.
-  The page (and `GET /v1/connect/{code}`) names the agent's `clientHost` (its metadata document's host, which its
-  self-chosen name can't fake) and `redirectHost` when the browser returns elsewhere (a local agent's `localhost`).
-- **Reviewer sign-in** (app directories' reviewers can't approve on an iPhone): while the `REVIEWER_EMAIL` and
+- **The connect page** (`/oauth/connect`, strict CSP, stylesheet and script served beside it, `form-action 'self'`) checks Better
+  Auth's signed query, stores it under an 8-letter code (`oauth_connect_code`, 10 minutes, single use) and sets that code's
+  browser cookie (Lax). The rider then either approves on the phone or signs in on the page; both end in the same decision
+  (`decideConnect`), which the page's script claims from `/oauth/connect/status`: the browser holding the code's cookie claims
+  it once, the Worker makes the connection's own session (never handed out, marked by its user agent) and calls Better Auth's
+  consent in-process, and redirects to the client. The page (and `GET /v1/connect/{code}`) names the agent's `clientHost`
+  (its metadata document's host, which its self-chosen name can't fake) and `redirectHost` when the browser returns
+  elsewhere (a local agent's `localhost`).
+- **Approve on the phone**: the page shows a QR of `https://openskatemap.app/connect/<code>` (an app link; the site's fallback
+  page offers `openskatemap://connect/<code>`) and an Open OpenSkateMap button. The app calls `GET /v1/connect/{code}` and
+  `POST …/approve` or `…/deny`.
+- **Sign in on the page** (`src/routes/connect-sign-in.ts`): Continue with Apple, Continue with Google, or an emailed code.
+  Each finds or makes the account exactly as the app does: Apple through Better Auth's `signInSocial` with the identity
+  token (the app's path; the throwaway session it opens is deleted), Google and email through `accountFor`, so the same
+  Apple or Google identity is the same account and a matching address never hands one over (`email_in_use` shows on the
+  page). Apple and Google are our own OIDC round trips (`src/auth/web-sign-in.ts`): `/oauth/connect/sign-in/{provider}`
+  needs the code's cookie, then sets `osm_connect_sign_in` (10 minutes, HMAC-signed provider, code and random `state`;
+  `SameSite=None` on https because Apple answers with a cross-site `form_post`) and redirects; the nonce and PKCE verifier
+  are HMACs of the state, so nothing is stored. The callbacks (`/oauth/connect/callback/{apple,google}`) spend the cookie
+  and accept only its own provider and state. Google's code is traded on the back channel with the web client's secret,
+  PKCE and the nonce checked; Apple's ID token comes in the post (hybrid flow), its signature, audience (the Services ID,
+  added to Apple's audiences) and nonce checked. Email posts to `/oauth/connect/email` and `…/verify` (the codes of
+  `/v1/auth/email`; `AUTH_LIMITER` per address, `OUTREACH_LIMITER` per email). A banned account gets no consent form;
+  signing in cancels a scheduled Apple deletion as the app does. Each provider is off until its secrets are set:
+  `APPLE_WEB_SERVICES_ID` (Services ID com.ertembiyik.openskatemap.web under the App ID, return URL
+  `https://api.openskatemap.app/oauth/connect/callback/apple`) and `GOOGLE_WEB_CLIENT_ID` + `GOOGLE_WEB_CLIENT_SECRET` (a web
+  OAuth client with `https://api.openskatemap.app/oauth/connect/callback/google` as its redirect URI). A web Apple sign-in
+  keeps no Apple refresh token (`apple_token`), so deleting an account made on the web can't revoke it at Apple.
+- **Consent in the browser**: every page sign-in, the reviewer's included, ends on one consent form (the agent, its host and
+  what it gets); Allow posts to `/oauth/connect/consent` with an HMAC grant for that code and account (5 minutes,
+  `src/auth/connect-grants.ts`) and the code's cookie, decides the code as the phone would, and the connect script finishes it.
+- **Reviewer sign-in** (app directories' reviewers): while the `REVIEWER_EMAIL` and
   `REVIEWER_PASSWORD` secrets are set (the password 24+ generated characters; otherwise it's off and the link is hidden),
-  the connect page shows a small "Reviewer sign-in" link to `/oauth/connect/reviewer`. Both its forms act only for the
-  browser holding that connect code's cookie and only from this origin (`form-action 'self'`); the password form spends
+  the connect page shows a small "Reviewer sign-in" link to `/oauth/connect/reviewer`. Its form acts only for the
+  browser holding that connect code's cookie and only from this origin; it spends
   `AUTH_LIMITER` per address and compares email and password as SHA-256 digests in constant time, and it signs in only to a
-  **test account** with that email, so no other account ever answers to a password and nothing can sign up. Then a
-  consent form shows the agent, its host and what it gets; Allow (carried by an HMAC grant for that code and account, 5
-  minutes) decides the code as the phone would, and the connect script finishes it the same way.
+  **test account** with that email, so no other account ever answers to a password and nothing can sign up. Then it shows
+  the consent form above.
 - **Test accounts** (`test_account`, `src/services/test-accounts.ts`): their spots, edits, videos and checks are stored
   and shown back to them (`my_contributions`, their private collections), but never queued (`reviewQueue`, `pendingVideos`),
   announced (`pendingChangeNotice`, escalations), decided (approve, reject and undo are 403) or counted in a spot's public
@@ -680,7 +701,7 @@ Secrets live in the 1Password vault **OpenSkateMap**; GitHub holds copies in the
 Workers Paid). `openskatemap.app` must be onboarded for sending (`wrangler email sending enable openskatemap.app`, or
 Compute → Email Service → Email Sending → Onboard domain), which adds MX and SPF on `cf-bounce.openskatemap.app`, DKIM
 on `cf-bounce._domainkey.openskatemap.app` and, if none exists, DMARC on `_dmarc`. `GOOGLE_CLIENT_IDS` (a text in
-`cloudflare.config.ts`) lists the iOS client's id, then the web client's.
+`cloudflare.config.ts`) lists the iOS client's id, then the web client's; the connect page signs in with `GOOGLE_WEB_CLIENT_ID`, which is accepted as an audience too.
 
 `BUZZKIT_API_KEY` (a `bk_ws_` workspace key) and `BUZZKIT_IDENTITY_SECRET` are Worker secrets set once with `cf`
 (they persist across deploys). So are `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` (1Password item `OpenSkateMap Directory

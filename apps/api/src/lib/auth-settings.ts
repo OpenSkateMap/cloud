@@ -16,6 +16,10 @@ const AuthEnvSchema = z.object({
   APPLE_BUNDLE_IDS: commaList(bundleId),
   // Optional, so a missing value turns off Google sign-in rather than every route.
   GOOGLE_CLIENT_IDS: commaList(z.string().regex(/^[\w.-]+$/)).optional().catch(undefined),
+  // Web sign-in on the connect page; each provider is off until its values are set.
+  APPLE_WEB_SERVICES_ID: bundleId.optional().catch(undefined),
+  GOOGLE_WEB_CLIENT_ID: z.string().regex(/^[\w.-]+$/).optional().catch(undefined),
+  GOOGLE_WEB_CLIENT_SECRET: z.string().min(1).optional().catch(undefined),
 });
 
 export function parseAuthSettings(env: unknown): AuthSettings | undefined {
@@ -26,6 +30,11 @@ export function parseAuthSettings(env: unknown): AuthSettings | undefined {
     secret: parsed.data.BETTER_AUTH_SECRET,
     appleBundleIds: parsed.data.APPLE_BUNDLE_IDS,
     googleClientIds: parsed.data.GOOGLE_CLIENT_IDS,
+    appleServicesId: parsed.data.APPLE_WEB_SERVICES_ID,
+    googleWebClient:
+      parsed.data.GOOGLE_WEB_CLIENT_ID && parsed.data.GOOGLE_WEB_CLIENT_SECRET
+        ? { id: parsed.data.GOOGLE_WEB_CLIENT_ID, secret: parsed.data.GOOGLE_WEB_CLIENT_SECRET }
+        : undefined,
   };
 }
 

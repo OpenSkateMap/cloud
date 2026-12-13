@@ -55,9 +55,9 @@ These act as you, after you allow the connection:
 
 The agent can't delete spots, change your profile or see private spots you couldn't see in the app.
 
-## Allow it on your phone
+## Allow it
 
-When the agent asks to connect, your browser shows a code and a QR code. Scan it with your iPhone, or open the page on the phone, and tap Allow in [the OpenSkateMap app](/). The page shows the agent's name and the site it comes from, so you know what you're allowing. There's no password to type.
+When the agent asks to connect, your browser opens the OpenSkateMap page for it. Either sign in right there with Apple, Google or your email and tap Allow, or scan the QR code with your iPhone (or open the page on the phone) and tap Allow in [the OpenSkateMap app](/). Signing in on the page opens the same account as the app. The page shows the agent's name and the site it comes from, so you know what you're allowing. There's no password to type.
 
 ## Disconnect
 

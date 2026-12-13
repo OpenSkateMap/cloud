@@ -13,6 +13,10 @@ export interface AuthSettings {
   readonly appleBundleIds: readonly [string, ...string[]];
   /** Without them Google sign-in is off. */
   readonly googleClientIds?: readonly [string, ...string[]] | undefined;
+  /** The Services ID web sign-in with Apple uses; its identity tokens carry it as their audience. */
+  readonly appleServicesId?: string | undefined;
+  /** The web OAuth client the connect page signs in with; without it Google web sign-in is off. */
+  readonly googleWebClient?: { readonly id: string; readonly secret: string } | undefined;
 }
 
 // Better Auth logs raw errors, and a failed query's message carries its bound parameters (session tokens among them).
@@ -34,6 +38,8 @@ export function redactedLog(level: "debug" | "info" | "warn" | "error", message:
 
 export function createAuth(db: Database, settings: AuthSettings) {
   const [releaseBundleId] = settings.appleBundleIds;
+  const appleAudience = [...settings.appleBundleIds, ...(settings.appleServicesId ? [settings.appleServicesId] : [])];
+  const googleAudience = [...new Set([...(settings.googleClientIds ?? []), ...(settings.googleWebClient ? [settings.googleWebClient.id] : [])])];
   return betterAuth({
     appName: "OpenSkateMap",
     baseURL: settings.apiOrigin,
@@ -46,10 +52,10 @@ export function createAuth(db: Database, settings: AuthSettings) {
         clientId: releaseBundleId,
         clientSecret: "",
         appBundleIdentifier: releaseBundleId,
-        audience: [...settings.appleBundleIds],
+        audience: appleAudience,
       },
-      // Only verifies ID tokens from the app; the redirect flow (which needs the secret) is never mounted.
-      ...(settings.googleClientIds && { google: { clientId: [...settings.googleClientIds], clientSecret: "" } }),
+      // Only verifies ID tokens (the app's, and the connect page's own code exchange); Better Auth's redirect flow is never mounted.
+      ...(googleAudience.length > 0 && { google: { clientId: googleAudience, clientSecret: "" } }),
     },
     account: {
       encryptOAuthTokens: true,

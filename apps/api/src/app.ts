@@ -15,6 +15,7 @@ import { cityGuides } from "./routes/city-guides.ts";
 import { clips } from "./routes/clips.ts";
 import { collections } from "./routes/collections.ts";
 import { connect } from "./routes/connect.ts";
+import { connectSignIn } from "./routes/connect-sign-in.ts";
 import { health } from "./routes/health.ts";
 import { mcpRoutes } from "./routes/mcp.ts";
 import { me } from "./routes/me.ts";
@@ -88,6 +89,7 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   // Before `oauth`, whose `/.well-known/*` middleware would open a database for it.
   app.route("/", openaiChallenge);
   app.route("/", oauth);
+  app.route("/", connectSignIn);
   app.route("/", mcpRoutes(placeLookup));
 
   app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {

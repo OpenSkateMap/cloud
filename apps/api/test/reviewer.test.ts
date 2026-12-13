@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { reviewerCredentialsMatch, signConsentGrant, verifyConsentGrant } from "../src/auth/reviewer.ts";
+import { signConsentGrant, verifyConsentGrant } from "../src/auth/connect-grants.ts";
+import { reviewerCredentialsMatch } from "../src/auth/reviewer.ts";
 import { createApp } from "../src/app.ts";
 import { parseReviewerSettings } from "../src/lib/auth-settings.ts";
 import { bindings, executionContext, limiter } from "./support.ts";

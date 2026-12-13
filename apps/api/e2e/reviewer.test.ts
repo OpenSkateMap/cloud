@@ -146,7 +146,7 @@ describe.skipIf(!e2eUrl)("the app-directory reviewer signs in with a password; t
     expect(consent.text).toContain("Stay connected until you disconnect it");
     const grant = /name="grant" value="([^"]+)"/.exec(consent.text)?.[1] ?? "";
     const decide = (grantValue: string) =>
-      raw("/oauth/connect/reviewer/consent", { method: "POST", headers: formHeaders(cookie), body: new URLSearchParams({ code, grant: grantValue, decision: "allow" }) });
+      raw("/oauth/connect/consent", { method: "POST", headers: formHeaders(cookie), body: new URLSearchParams({ code, grant: grantValue, decision: "allow" }) });
     expect((await decide(`${grant}x`)).status).toBe(404);
     const decided = await decide(grant);
     expect(decided.status).toBe(200);

@@ -13,6 +13,7 @@ import { newlyEligibleCity } from "./curators.ts";
 import { hasBlocked } from "./people.ts";
 import { curatorCities } from "./review.ts";
 import { isPrivateSubmission } from "./submissions.ts";
+import { isTestAccount, notByTestAccount } from "./test-accounts.ts";
 
 const SITE = "https://openskatemap.app";
 const spotLink = (id: string) => `${SITE}/spots/${encodeURIComponent(id)}`;
@@ -230,6 +231,7 @@ function place(reach: Reach, change: PendingChange): string {
 const firstKey = (change: PendingChange) => `${change.what === "video" ? "video-queue" : "review-queue"}-${change.id}`;
 
 async function pendingChangeNotice(db: Database, change: PendingChange): Promise<PushMessage | undefined> {
+  if (change.submittedBy !== null && (await isTestAccount(db, change.submittedBy))) return undefined;
   const asked = ownerToAsk(change);
   if (asked !== undefined) {
     return {
@@ -314,6 +316,7 @@ export async function pendingChanges(db: Database, now: Date): Promise<(PendingC
       and(
         eq(submission.status, "pending"),
         not(isPrivateSubmission),
+        notByTestAccount(submission.submittedBy),
         lte(submission.createdAt, newest),
         gte(submission.createdAt, oldest),
       ),
@@ -332,7 +335,7 @@ export async function pendingChanges(db: Database, now: Date): Promise<(PendingC
     .from(spotVideo)
     .innerJoin(spot, eq(spot.id, spotVideo.spotId))
     .leftJoin(owner, eq(owner.id, spot.createdBy))
-    .where(and(eq(spotVideo.status, "pending"), eq(spot.status, "published"), lte(spotVideo.createdAt, newest), gte(spotVideo.createdAt, oldest)))
+    .where(and(eq(spotVideo.status, "pending"), eq(spot.status, "published"), notByTestAccount(spotVideo.submittedBy), lte(spotVideo.createdAt, newest), gte(spotVideo.createdAt, oldest)))
     .orderBy(asc(spotVideo.createdAt));
   return [
     ...submissions.map(({ kind, spotCityId, ...row }) =>

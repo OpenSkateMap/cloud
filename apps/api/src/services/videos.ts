@@ -11,6 +11,7 @@ import type { MyVideo, VideoDraft, VideoReviewCard, VideoSubmission } from "../l
 import { hasBlocked } from "./people.ts";
 import { inTransaction } from "../lib/transaction";
 import { HISTORY_LIMIT } from "./submissions.ts";
+import { byTestAccount, notByTestAccount } from "./test-accounts.ts";
 
 const unsupportedLink: AppError = { code: "validation_failed", message: "Use a link to a YouTube video or an Instagram post or reel" };
 const alreadyThere: AppError = { code: "conflict", message: "This video is already on the spot, or waiting for review" };
@@ -81,6 +82,19 @@ export async function saveVideo(
   const fields = { provider: link.provider, externalId: link.externalId, url: link.url, startSeconds: link.startSeconds, caption: draft.caption };
   try {
     const written = await inTransaction(db, async (tx): Promise<Result<void, AppError>> => {
+      // INVARIANT: a test account's pending copy is never decided, so it must not hold the clip's slot against a rider.
+      await tx
+        .delete(spotVideo)
+        .where(
+          and(
+            eq(spotVideo.spotId, spotId),
+            eq(spotVideo.provider, link.provider),
+            eq(spotVideo.externalId, link.externalId),
+            eq(spotVideo.status, "pending"),
+            byTestAccount(spotVideo.submittedBy),
+            notByTestAccount(sql`${submitterId}`),
+          ),
+        );
       await tx.insert(spotVideo).values({ id, spotId, submittedBy: submitterId, ...fields }).onConflictDoNothing({ target: spotVideo.id });
       const [row] = await tx
         .select({ submittedBy: spotVideo.submittedBy, spotId: spotVideo.spotId, status: spotVideo.status })
@@ -154,6 +168,7 @@ export async function pendingVideos(
       and(
         eq(spotVideo.status, "pending"),
         eq(spot.status, "published"),
+        notByTestAccount(spotVideo.submittedBy),
         cityId === undefined ? undefined : eq(spot.cityId, cityId),
         or(inCities, ownSpot),
       ),

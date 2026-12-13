@@ -14,5 +14,12 @@ BUZZKIT_IDENTITY_SECRET=
 POSTHOG_PERSONAL_API_KEY=
 # Google ID token audiences (comma list: iOS client, web client). Placeholders keep Google sign-in refusing tokens.
 GOOGLE_CLIENT_IDS=REPLACE-ios.apps.googleusercontent.com,REPLACE-web.apps.googleusercontent.com
+# The app-directory reviewer's sign-in on the connect page (AGENTS.md → AI agents). Empty turns it off. Locally, any
+# email the seed made a test account (`bun run --filter @openskatemap/api seed:reviewer`) and 24+ random characters:
+#   openssl rand -base64 24
+REVIEWER_EMAIL=
+REVIEWER_PASSWORD=
+# OpenAI's domain verification token for /.well-known/openai-apps-challenge; empty answers 404.
+OPENAI_APPS_CHALLENGE=
 # Print email sign-in codes to the console instead of sending them.
 SIGN_IN_CODE_DELIVERY=log

@@ -3,6 +3,7 @@ import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { eq, inArray, like } from "drizzle-orm";
 import { createApp } from "../src/app.ts";
 import { bindings, executionContext } from "../test/support.ts";
+import { pkce, resultOf, rpc } from "./mcp-support.ts";
 import { createRider, e2eUrl, photosBucket } from "./support.ts";
 
 const { oauthClient, photoUpload, spot, spotVideo, submission, user } = schema;
@@ -35,7 +36,8 @@ const fakeImages = {
 };
 
 const app = createApp({ placeLookup: null });
-const env = bindings({ HYPERDRIVE: { connectionString: e2eUrl }, PHOTOS: photosBucket, IMAGES: fakeImages });
+// Analytics on, as in production: the tools' events need the rider on the request's context.
+const env = bindings({ HYPERDRIVE: { connectionString: e2eUrl }, PHOTOS: photosBucket, IMAGES: fakeImages, POSTHOG_PROJECT_TOKEN: "phc_e2e" });
 
 async function raw(path: string, init: RequestInit = {}) {
   const { ctx, settle } = executionContext();
@@ -43,29 +45,6 @@ async function raw(path: string, init: RequestInit = {}) {
   const text = await response.text();
   await settle();
   return { status: response.status, headers: response.headers, text };
-}
-
-async function pkce() {
-  const verifier = `${crypto.randomUUID()}${crypto.randomUUID()}`;
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const challenge = btoa(String.fromCharCode(...digest)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-  return { verifier, challenge };
-}
-
-const rpc = (token: string | undefined, method: string, params: Record<string, unknown>) => ({
-  method: "POST",
-  headers: {
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-    ...(token && { authorization: `Bearer ${token}` }),
-  },
-  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-});
-
-/** The JSON-RPC result inside a JSON or single-event SSE answer. */
-function resultOf(text: string): { content: { text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean } {
-  const json = text.startsWith("event:") ? (/^data: (.*)$/m.exec(text)?.[1] ?? "") : text;
-  return JSON.parse(json).result;
 }
 
 describe.skipIf(!e2eUrl)("MCP over OAuth, approved on the phone (database)", () => {
@@ -94,6 +73,7 @@ describe.skipIf(!e2eUrl)("MCP over OAuth, approved on the phone (database)", () 
         });
       }
       if (url === photoUrl) return new Response(tinyJpeg, { headers: { "content-type": "image/jpeg" } });
+      if (new URL(url).hostname.endsWith("posthog.com")) return Response.json({ status: "Ok" });
       return realFetch(input, init);
     }) as typeof fetch;
   });
@@ -160,6 +140,8 @@ describe.skipIf(!e2eUrl)("MCP over OAuth, approved on the phone (database)", () 
     expect(page.status).toBe(200);
     expect(page.headers.get("content-security-policy")).not.toContain("unsafe-inline");
     expect(page.text).toContain("E2E Agent");
+    expect(page.text).toContain(`<p class="origin">${new URL(clientId).hostname}, returns to 127.0.0.1</p>`);
+    expect(page.text).not.toContain("Reviewer sign-in");
     connectCode = /data-status="\/oauth\/connect\/status\?code=([A-Z0-9]{8})"/.exec(page.text)?.[1] ?? "";
     expect(page.text).toContain(`openskatemap://connect/${connectCode}`);
     browserCookie = (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
@@ -168,7 +150,14 @@ describe.skipIf(!e2eUrl)("MCP over OAuth, approved on the phone (database)", () 
     expect(JSON.parse(pending.text)).toEqual({ state: "pending" });
 
     const shown = await raw(`/v1/connect/${connectCode.slice(0, 4)}-${connectCode.slice(4)}`, { headers: rider.bearer });
-    expect(JSON.parse(shown.text).data).toEqual({ clientName: "E2E Agent", clientUri: "https://e2e.dev", logoUri: null, scopes: ["offline_access", "spots:write"] });
+    expect(JSON.parse(shown.text).data).toEqual({
+      clientName: "E2E Agent",
+      clientHost: new URL(clientId).hostname,
+      redirectHost: "127.0.0.1",
+      clientUri: "https://e2e.dev",
+      logoUri: null,
+      scopes: ["offline_access", "spots:write"],
+    });
     expect((await raw(`/v1/connect/${connectCode}/approve`, { method: "POST", headers: rider.bearer })).status).toBe(204);
     expect((await raw(`/v1/connect/${connectCode}/deny`, { method: "POST", headers: rider.bearer })).status).toBe(404);
 

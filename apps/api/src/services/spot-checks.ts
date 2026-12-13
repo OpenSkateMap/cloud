@@ -9,6 +9,7 @@ import type { SpotCheck, SpotCheckDraft } from "../lib/spot-schemas.ts";
 import type { Submission } from "../lib/submission-schemas.ts";
 import { inTransaction } from "../lib/transaction.ts";
 import { isEditableSpot, saveSpotEdit } from "./spot-edits.ts";
+import { notByTestAccount } from "./test-accounts.ts";
 
 const REPORTED_CONDITION: Partial<Record<SpotCheck["answer"], Submission["condition"]>> = { knobbed: "knobbed", gone: "demolished" };
 const REPORT_NOTE = "Reported in a spot check";
@@ -95,6 +96,7 @@ const otherReportWaiting = async (db: Database, spotId: string, checkId: string)
       eq(submission.status, "pending"),
       sql`'condition' = any(${submission.changedFields})`,
       ne(submission.id, checkId),
+      notByTestAccount(submission.submittedBy),
     ),
   )) > 0;
 
@@ -106,15 +108,16 @@ export const noChecks: CheckSummary = { lastCheckedAt: null, checksLast30Days: 0
 export async function checkSummaries(db: Database, viewerId: string, spotIds: readonly string[]): Promise<Map<string, CheckSummary>> {
   if (spotIds.length === 0) return new Map();
   const mine = eq(spotCheck.userId, viewerId);
+  const counted = and(confirms, notByTestAccount(spotCheck.userId));
   const rows = await db
     .select({
       spotId: spotCheck.spotId,
-      lastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${confirms})`.mapWith(spotCheck.createdAt),
-      checksLast30Days: sql<number>`count(*) filter (where ${confirms} and ${spotCheck.createdAt} > now() - interval '30 days')`.mapWith(Number),
+      lastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${counted})`.mapWith(spotCheck.createdAt),
+      checksLast30Days: sql<number>`count(*) filter (where ${counted} and ${spotCheck.createdAt} > now() - interval '30 days')`.mapWith(Number),
       myLastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${mine})`.mapWith(spotCheck.createdAt),
     })
     .from(spotCheck)
-    .where(and(inArray(spotCheck.spotId, [...spotIds]), or(confirms, mine)))
+    .where(and(inArray(spotCheck.spotId, [...spotIds]), or(counted, mine)))
     .groupBy(spotCheck.spotId);
   return new Map(
     rows.map(({ spotId, lastCheckedAt, checksLast30Days, myLastCheckedAt }) => [

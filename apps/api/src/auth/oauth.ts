@@ -11,10 +11,14 @@ export const CONNECT_PAGE_PATH = "/oauth/connect";
 export const mcpResource = (apiOrigin: string) => `${apiOrigin}/mcp`;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// Exact URLs only. Cursor's and Grok Bot's are the hosted ones in Cursor's client metadata (cursor.com/oauth/mcp-client.json).
 const HOSTED_REDIRECTS = new Set([
   "https://claude.ai/api/mcp/auth_callback",
   "https://claude.com/api/mcp/auth_callback",
   "https://chatgpt.com/connector_platform_oauth_redirect",
+  "https://www.cursor.com/agents/mcp/oauth/callback",
+  "https://www.cursor.com/bot/mcp/oauth/callback",
+  "https://grok.com/connectors-oauth-exchange-code/",
 ]);
 
 /** The redirect URIs we hand authorization codes to: hosted agents' callbacks and local ones (any port). */

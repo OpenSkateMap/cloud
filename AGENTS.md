@@ -10,7 +10,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   and writes behind them (scripts reuse these too), `src/lib/*` the envelope, errors, results, schemas and router
   factory, `src/mcp/*` the MCP tools. `scripts/*` are admin and dev tools run with bun.
 - `apps/web` — openskatemap.app: the landing page (`landing/`, its own Astro package `@openskatemap/landing`; `scripts/build-pages.ts` builds it first, `buildPages` writes it as `/` with its share tags and `/assets/*` is copied beside; `/` carries Astro's `security.csp` `<meta>` policy, which hashes its inlined stylesheet and scripts, and its header adds only `frame-ancestors`; every other page inlines `pageStylesheet` and its policy allows only that stylesheet's hash (a test keeps the hash in step); never `unsafe-inline`; avatars are rasterized to WebP named by content hash, because WebKit applies the page policy to SVG style attributes; `buildPages` also writes `robots.txt` (Content Signals, AI crawlers), `llms.txt` and the home page's twin `index.md`, and `_headers` sends `Content-Signal` and `Link` to both; the spot and collection fallbacks are noindex), the legal texts the app links to (`/terms`, `/privacy`, plus
-  `/terms.md`, `/privacy.md` for agents) and `/support` (the App Store's support URL) as static assets, and a Worker (`src/index.ts`, the entry; workerd refuses other named exports there, so the code is `src/handler.ts`) for `/spots/*`,
+  `/terms.md`, `/privacy.md` for agents) `/support` (the App Store's support URL) and `/agents` (connecting AI agents: the MCP address, each client's steps, the tools; the directories' documentation URL) as static assets, and a Worker (`src/index.ts`, the entry; workerd refuses other named exports there, so the code is `src/handler.ts`) for `/spots/*`,
   `/cards/spots/*`, the city pages and the pages with a Markdown twin (`markdownTwins`, which answer `Accept: text/markdown` with it; `runWorkerFirst`). `content/*.md` is the only source:
   `scripts/build-pages.ts` renders it through `site/pages.ts` into `.pages/` on `bun run build`, `dev` and `deploy`,
   which then hand `.pages` to Wrangler (`wrangler.jsonc`). The support address is `site.contact` in `site/site.ts`; until it's set the texts say it's coming.
@@ -278,7 +278,9 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   |---|---|---|---|
   | (per address) | everything under `/v1`, before anything else | `ADDRESS_LIMITER` (1005) | 3,000/min per IP or IPv6 /64 |
   | (per account, or address without a token) | everything under `/v1` | `API_LIMITER` (1001) | 600/min |
-  | (per address) | `POST /v1/auth/apple`, `/google`, `/email`, both email code requests | `AUTH_LIMITER` (1002) | 20/min |
+  | (per address) | `POST /v1/auth/apple`, `/google`, `/email`, both email code requests, the reviewer's password | `AUTH_LIMITER` (1002) | 20/min |
+  | (per address) | anonymous `POST /mcp` | `MCP_LIMITER` (1006) | 3,000/min |
+  | (per rider and agent) | signed-in `POST /mcp` | `API_LIMITER` (1001), `mcp:<userId>:<clientId>` | 600/min |
   | (per email) | both email code requests | `OUTREACH_LIMITER` (1004) | 10/min, and one per 30 s |
   | `contributions` | submissions, spot edits, photo and clip uploads, videos, spot checks | `WRITE_LIMITER` (1003) | 60/min (a 10-photo spot is 11) |
   | `votes` | `PUT /v1/spots/{id}/vote` | `WRITE_LIMITER` | 60/min |
@@ -525,21 +527,45 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **Lazy sign-in**: a call without a token runs anonymously unless it calls a rider's tool (`callsWriteTool`), which answers
   401 with `WWW-Authenticate: Bearer resource_metadata=…/.well-known/oauth-protected-resource/mcp`. A token is a JWT for the
   resource `<API_ORIGIN>/mcp` (`requireMcpAuth`); after it verifies, the connection must still exist (`isConnected`) and the
-  account passes `currentUserOf`, the ban and role check `requireUser` uses. Budgets: anonymous calls `API_LIMITER` keyed
-  `mcp:<address>`, signed-in ones `account:<id>`; each write and each linked photo spends `contributions:<id>`.
+  account passes `currentUserOf`, the ban and role check `requireUser` uses. Budgets: anonymous calls spend `MCP_LIMITER`
+  (3,000/min) keyed by address, before any database work: agent platforms send all their users' reads from a few addresses,
+  so they get a budget sized for a platform's address, apart from the app's public one; writes always need a token. Signed-in
+  calls spend `API_LIMITER` keyed `mcp:<userId>:<clientId>`, so one agent never stalls the rider's app or other agents; each
+  write and each linked photo spends `contributions:<id>`. `edit_spot` is `destructiveHint: true` (an admin's edit applies at
+  once, and a resend replaces a pending edit); the other writes only add.
 - **OAuth** (`src/auth/oauth.ts`): Better Auth's `mcp()` (OAuth 2.1, PKCE S256, issuer `<API_ORIGIN>/api/auth`), `jwt()`
   and `cimd()` (Client ID Metadata Documents, fetched by our Workers-safe `fetchClientMetadataResource`: no redirects, 64 KB).
-  Dynamic client registration stays off. Redirects must be registered by the client and be Claude's or ChatGPT's callback or
-  loopback (`isAllowedRedirect`). `src/routes/oauth.ts` mounts only the discovery documents (`/.well-known/oauth-protected-resource[/mcp]`,
+  Dynamic client registration stays off. Redirects must be registered by the client and be an exact hosted callback
+  (`HOSTED_REDIRECTS`: Claude's, ChatGPT's, and Cursor's and Grok Bot's from Cursor's client metadata
+  `cursor.com/oauth/mcp-client.json`) or loopback (`isAllowedRedirect`); never a host wildcard or a custom scheme. `src/routes/oauth.ts` mounts only the discovery documents (`/.well-known/oauth-protected-resource[/mcp]`,
   `/.well-known/oauth-authorization-server[/api/auth]`) and `/api/auth/oauth2/{authorize,token,revoke,introspect}`, `/api/auth/jwks`
   and our own `/api/auth/error`.
-- **Approve on your phone** instead of a web sign-in (riders sign in with Apple in the app only): the login page
+- **Approve on your phone** instead of a web sign-in (riders sign in only in the app, with Apple, Google or an emailed code): the login page
   (`/oauth/connect`, strict CSP, stylesheet and script served beside it) checks Better Auth's signed query, stores it under an
   8-letter code (`oauth_connect_code`, 10 minutes, single use) and shows the code, a QR of `https://openskatemap.app/connect/<code>`
   (an app link; the site's fallback page offers `openskatemap://connect/<code>`) and an Open OpenSkateMap button. The app calls
   `GET /v1/connect/{code}` and `POST …/approve` or `…/deny`; the page polls `/oauth/connect/status`, and the browser holding the
   code's cookie claims the decision once: the Worker makes the connection's own session (never handed out, marked by its user
   agent) and calls Better Auth's consent in-process, so approving in the app is the consent, and redirects to the client.
+  The page (and `GET /v1/connect/{code}`) names the agent's `clientHost` (its metadata document's host, which its
+  self-chosen name can't fake) and `redirectHost` when the browser returns elsewhere (a local agent's `localhost`).
+- **Reviewer sign-in** (app directories' reviewers can't approve on an iPhone): while the `REVIEWER_EMAIL` and
+  `REVIEWER_PASSWORD` secrets are set (the password 24+ generated characters; otherwise it's off and the link is hidden),
+  the connect page shows a small "Reviewer sign-in" link to `/oauth/connect/reviewer`. Both its forms act only for the
+  browser holding that connect code's cookie and only from this origin (`form-action 'self'`); the password form spends
+  `AUTH_LIMITER` per address and compares email and password as SHA-256 digests in constant time, and it signs in only to a
+  **test account** with that email, so no other account ever answers to a password and nothing can sign up. Then a
+  consent form shows the agent, its host and what it gets; Allow (carried by an HMAC grant for that code and account, 5
+  minutes) decides the code as the phone would, and the connect script finishes it the same way.
+- **Test accounts** (`test_account`, `src/services/test-accounts.ts`): their spots, edits, videos and checks are stored
+  and shown back to them (`my_contributions`, their private collections), but never queued (`reviewQueue`, `pendingVideos`),
+  announced (`pendingChangeNotice`, escalations), decided (approve, reject and undo are 403) or counted in a spot's public
+  checks; their new spots and edits stay pending, so nothing reaches the map. The reviewer's account is made by
+  `DATABASE_URL=... REVIEWER_EMAIL=... bun run --filter @openskatemap/api seed:reviewer` (refuses an address another
+  account uses): the test account "App Reviewer" with two private spots in a private collection, "Review samples".
+- **OpenAI's domain check**: `/.well-known/openai-apps-challenge` answers the `OPENAI_APPS_CHALLENGE` secret, 404 while unset.
+- **Cloudflare's WAF** must let `/.well-known/*` and `/api/auth/.well-known/*` through: agents read the discovery
+  documents from both. The zone rule "API: block vulnerability scanners" (dashboard-managed) exempts both from its `/.` test.
 - **Connections**: `GET /v1/me/connections` lists the rider's consents; `DELETE /v1/me/connections/{id}` deletes the consent, its
   tokens and its session, so its access tokens stop at once.
 
@@ -657,7 +683,9 @@ on `cf-bounce._domainkey.openskatemap.app` and, if none exists, DMARC on `_dmarc
 `cloudflare.config.ts`) lists the iOS client's id, then the web client's.
 
 `BUZZKIT_API_KEY` (a `bk_ws_` workspace key) and `BUZZKIT_IDENTITY_SECRET` are Worker secrets set once with `cf`
-(they persist across deploys).
+(they persist across deploys). So are `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` (1Password item `OpenSkateMap Directory
+Reviewer`; the password from `openssl rand -base64 24`; rotate it after each review) and `OPENAI_APPS_CHALLENGE` (the token
+OpenAI's plugin dashboard shows); unset, each feature is off.
 
 ## Photo variants and the transformations cap
 

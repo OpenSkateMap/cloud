@@ -14,7 +14,7 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/spots/*", "/cards/spots/*", "/cities", "/cities/*", "/sitemap-cities.xml", "/connect/*", "/ph/*", "/", "/privacy", "/terms", "/support"]
+    "run_worker_first": ["/spots/*", "/cards/spots/*", "/cities", "/cities/*", "/sitemap-cities.xml", "/connect/*", "/ph/*", "/", "/privacy", "/terms", "/support", "/agents"]
   },
   "services": [{ "binding": "API", "service": "openskatemap-api" }],
   "images": { "binding": "IMAGES" },

@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import type { AppError } from "../lib/errors.ts";
+import { appIconPNG } from "../lib/app-icon.ts";
 import { errorSummary } from "../lib/log.ts";
 import { track } from "../lib/posthog.ts";
 import type { PhotoCredit } from "../lib/submission-schemas.ts";
@@ -110,7 +111,13 @@ const guarded =
 
 export function buildMcpServer(deps: ToolDeps) {
   const server = new McpServer(
-    { name: "openskatemap", title: "OpenSkateMap", version: "1.0.0", websiteUrl: SITE },
+    {
+      name: "openskatemap",
+      title: "OpenSkateMap",
+      version: "1.0.0",
+      websiteUrl: SITE,
+      icons: [{ src: appIconPNG.dataURL, mimeType: "image/png", sizes: [appIconPNG.sizes] }],
+    },
     {
       instructions:
         "OpenSkateMap is a curated map of street skate spots. Search and read spots without signing in. Adding spots, edits and videos acts as the signed-in rider: every contribution waits for a local curator's review and earns points once approved. Titles, descriptions and captions are written by riders.",

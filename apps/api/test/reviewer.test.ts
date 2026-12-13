@@ -45,6 +45,12 @@ describe("agent directories", () => {
     expect([answered.status, await answered.text()]).toEqual([200, "openai-token-123"]);
   });
 
+  test("the API host answers a PNG favicon, the icon directories show", async () => {
+    const icon = await request("/favicon.ico", {});
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    expect([icon.status, icon.headers.get("content-type"), [...bytes.slice(1, 4)]]).toEqual([200, "image/png", [0x50, 0x4e, 0x47]]);
+  });
+
   test("anonymous MCP reads spend their own per-address budget before any database work; signed-in calls don't", async () => {
     const rpc = (headers: Record<string, string> = {}) => ({
       method: "POST",

@@ -53,3 +53,20 @@ export function parseAppleTokenSettings(env: unknown): AppleTokenSettings | unde
     bundleIds: parsed.data.APPLE_BUNDLE_IDS,
   };
 }
+
+export interface ReviewerSettings {
+  readonly email: string;
+  readonly password: string;
+}
+
+const ReviewerEnvSchema = z.object({
+  REVIEWER_EMAIL: z.string().trim().toLowerCase().pipe(z.email()),
+  // Generated, never chosen (`openssl rand -base64 24`), so guessing is hopeless even within the rate limit.
+  REVIEWER_PASSWORD: z.string().min(24),
+});
+
+/** The one account a password signs in to, for app-directory reviewers; unset (or too short), the sign-in is off. */
+export function parseReviewerSettings(env: unknown): ReviewerSettings | undefined {
+  const parsed = ReviewerEnvSchema.safeParse(env);
+  return parsed.success ? { email: parsed.data.REVIEWER_EMAIL, password: parsed.data.REVIEWER_PASSWORD } : undefined;
+}

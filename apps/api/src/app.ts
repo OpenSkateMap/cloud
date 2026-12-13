@@ -19,6 +19,7 @@ import { health } from "./routes/health.ts";
 import { mcpRoutes } from "./routes/mcp.ts";
 import { me } from "./routes/me.ts";
 import { oauth } from "./routes/oauth.ts";
+import { openaiChallenge } from "./routes/openai-challenge.ts";
 import { people } from "./routes/people.ts";
 import { photos } from "./routes/photos.ts";
 import { review } from "./routes/review.ts";
@@ -84,6 +85,8 @@ export function createApp({ placeLookup = livePlaceLookup }: { placeLookup?: Pla
   app.route("/", people);
   app.route("/", collections);
   app.route("/", connect);
+  // Before `oauth`, whose `/.well-known/*` middleware would open a database for it.
+  app.route("/", openaiChallenge);
   app.route("/", oauth);
   app.route("/", mcpRoutes(placeLookup));
 

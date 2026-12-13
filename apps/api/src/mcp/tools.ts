@@ -284,7 +284,8 @@ export function buildMcpServer(deps: ToolDeps) {
         note: z.string().trim().max(500).default("").describe("For the reviewer: why the change"),
         submissionId: z.uuid().optional(),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      // It overwrites: an admin's edit applies at once, and the same submissionId replaces a pending edit.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: { ...fileParams, ...oauthOnly },
     },
     guarded("edit_spot", async ({ spotId, changes, photos: photoInputs, note, submissionId = crypto.randomUUID() }) => {

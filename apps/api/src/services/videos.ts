@@ -11,6 +11,7 @@ import type { MyVideo, VideoDraft, VideoReviewCard, VideoSubmission } from "../l
 import { hasBlocked } from "./people.ts";
 import { inTransaction } from "../lib/transaction";
 import { HISTORY_LIMIT } from "./submissions.ts";
+import { notByTestAccount } from "./test-accounts.ts";
 
 const unsupportedLink: AppError = { code: "validation_failed", message: "Use a link to a YouTube video or an Instagram post or reel" };
 const alreadyThere: AppError = { code: "conflict", message: "This video is already on the spot, or waiting for review" };
@@ -154,6 +155,7 @@ export async function pendingVideos(
       and(
         eq(spotVideo.status, "pending"),
         eq(spot.status, "published"),
+        notByTestAccount(spotVideo.submittedBy),
         cityId === undefined ? undefined : eq(spot.cityId, cityId),
         or(inCities, ownSpot),
       ),

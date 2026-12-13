@@ -10,6 +10,7 @@ import { fileFromStoredPlace } from "./city-places.ts";
 import { applyEdit, editRemovedPhotoCount, isEditableSpot, type Published, reviewableEdit, revertEdit, type SpotValues, withChanges } from "./spot-edits.ts";
 import { nearbySubmissions } from "./spots.ts";
 import { isPrivateSubmission, loadSubmissions, pickPhotos, submissionPhotoRows, uploadedPhoto } from "./submissions.ts";
+import { notByTestAccount, byTestAccount } from "./test-accounts.ts";
 import { pendingVideos } from "./videos.ts";
 import { inTransaction } from "../lib/transaction";
 
@@ -58,6 +59,7 @@ export const decisionOnOthers = (actor: SQL | string) => sql`(${reviewEvent.acto
 
 const outsideScope: AppError = { code: "forbidden", message: "You don't review this submission" };
 const notReviewed: AppError = { code: "forbidden", message: "A private spot isn't reviewed" };
+export const testNotReviewed: AppError = { code: "forbidden", message: "A test account's contributions aren't reviewed" };
 
 /** Still pending as the reviewer saw it (`seenUpdatedAt`), so nobody decides content they never looked at. */
 export function decidable(what: "submission" | "video", row: { status: string; updatedAt: Date }, seenUpdatedAt: string): Result<void, AppError> {
@@ -98,6 +100,7 @@ export async function reviewQueue(db: Database, actor: CurrentUser, cityId: stri
     and(
       eq(submission.status, "pending"),
       not(isPrivateSubmission),
+      notByTestAccount(submission.submittedBy),
       cityId === undefined ? undefined : eq(submission.cityId, cityId),
       or(curated, changesToSpotsOf(actor.id)),
     ),
@@ -167,6 +170,7 @@ async function lockForReview(tx: Database, scope: Scope, actorId: string, submis
       spotOwnerId: sql<string | null>`case when ${submission.kind} = 'edit_spot' then ${spot.createdBy} end`,
       spotCityId: spot.cityId,
       isPrivate: isPrivateSubmission,
+      byTestAccount: byTestAccount(submission.submittedBy),
       kind: submission.kind,
       changedFields: submission.changedFields,
       basePhotoIds: submission.basePhotoIds,
@@ -190,6 +194,7 @@ async function lockForReview(tx: Database, scope: Scope, actorId: string, submis
     .where(eq(submission.id, submissionId))
     .for("update", { of: submission });
   if (!row) return err<never, AppError>({ code: "not_found", message: "No such submission" });
+  if (row.byTestAccount) return err<never, AppError>(testNotReviewed);
   const role = reviewerRole(scope, actorId, { ...row, fromCityId: row.kind === "edit_spot" ? row.spotCityId : undefined });
   if (role === undefined) return err<never, AppError>(outsideScope);
   return ok({ ...row, role });

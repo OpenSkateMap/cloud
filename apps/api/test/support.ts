@@ -20,6 +20,7 @@ export const bindings = (overrides: Record<string, unknown> = {}) => ({
   AUTH_LIMITER: limiter(true),
   WRITE_LIMITER: limiter(true),
   OUTREACH_LIMITER: limiter(true),
+  MCP_LIMITER: limiter(true),
   HYPERDRIVE: unreachableDatabase,
   API_ORIGIN: "http://localhost:8787",
   APPLE_BUNDLE_IDS: "com.ertembiyik.openskatemap,com.ertembiyik.openskatemap.dev",

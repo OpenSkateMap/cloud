@@ -26,6 +26,11 @@ describe("OAuth redirects", () => {
   test("hosted agents' callbacks and loopback on any port; nothing else", () => {
     expect(isAllowedRedirect("https://claude.ai/api/mcp/auth_callback")).toBe(true);
     expect(isAllowedRedirect("https://chatgpt.com/connector_platform_oauth_redirect")).toBe(true);
+    expect(isAllowedRedirect("https://www.cursor.com/agents/mcp/oauth/callback")).toBe(true);
+    expect(isAllowedRedirect("https://www.cursor.com/bot/mcp/oauth/callback")).toBe(true);
+    expect(isAllowedRedirect("https://grok.com/connectors-oauth-exchange-code/")).toBe(true);
+    expect(isAllowedRedirect("https://grok.com/connectors-oauth-exchange-code/evil")).toBe(false);
+    expect(isAllowedRedirect("cursor://anysphere.cursor-mcp/oauth/callback")).toBe(false);
     expect(isAllowedRedirect("http://127.0.0.1:61234/callback")).toBe(true);
     expect(isAllowedRedirect("http://localhost:3000/oauth")).toBe(true);
     expect(isAllowedRedirect("https://claude.ai.evil.example/api/mcp/auth_callback")).toBe(false);

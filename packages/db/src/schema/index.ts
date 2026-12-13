@@ -13,3 +13,4 @@ export * from "./collections.ts";
 export * from "./spot-score.ts";
 export * from "./spot-checks.ts";
 export * from "./oauth-connect.ts";
+export * from "./test-accounts.ts";

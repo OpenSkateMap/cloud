@@ -5,7 +5,8 @@ import type { CurrentUser } from "../env.ts";
 import type { AppError } from "../lib/errors.ts";
 import { type Attempt, err, ok, type Result, safeTry } from "../lib/result.ts";
 import type { VideoRejectReason, VideoSubmission } from "../lib/video-schemas.ts";
-import { decidable, mayUndo, repeatedUndo, reviewerRole, reviewScope, type Scope } from "./review.ts";
+import { decidable, mayUndo, repeatedUndo, reviewerRole, reviewScope, type Scope, testNotReviewed } from "./review.ts";
+import { byTestAccount } from "./test-accounts.ts";
 import { loadVideoSubmissions } from "./videos.ts";
 import { inTransaction } from "../lib/transaction";
 
@@ -22,12 +23,14 @@ async function lockForReview(tx: Database, scope: Scope, actorId: string, videoI
       cityId: spot.cityId,
       spotOwnerId: spot.createdBy,
       submittedBy: spotVideo.submittedBy,
+      byTestAccount: byTestAccount(spotVideo.submittedBy),
     })
     .from(spotVideo)
     .innerJoin(spot, eq(spot.id, spotVideo.spotId))
     .where(eq(spotVideo.id, videoId))
     .for("update", { of: spotVideo });
   if (!row) return err<never, AppError>({ code: "not_found", message: "No such video" });
+  if (row.byTestAccount) return err<never, AppError>(testNotReviewed);
   const role = reviewerRole(scope, actorId, row);
   if (role === undefined) return err<never, AppError>(outsideScope);
   return ok({ ...row, role });

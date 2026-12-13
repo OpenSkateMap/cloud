@@ -12,6 +12,7 @@ const WINDOW_SECONDS = {
   AUTH_LIMITER: 60,
   WRITE_LIMITER: 60,
   OUTREACH_LIMITER: 60,
+  MCP_LIMITER: 60,
 } as const satisfies Record<LimiterName, 10 | 60>;
 
 // An IPv6 host usually holds a whole /64; counting addresses apart would let one machine rotate through buckets.

@@ -17,6 +17,7 @@
     "preload-cities": "bun run scripts/preload-cities.ts",
     "build-preload-list": "bun run scripts/build-preload-list.ts",
     "seed:local": "bun run scripts/seed-local.ts",
+    "seed:reviewer": "bun run scripts/seed-reviewer.ts",
     "grant-editor": "bun run scripts/grant-editor.ts",
     "import-spots": "bun run scripts/import-spots.ts",
     "add-spot-photos": "bun run scripts/add-spot-photos.ts"

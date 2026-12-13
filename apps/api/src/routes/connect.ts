@@ -14,6 +14,12 @@ const ConnectCodeParams = z.object({
 const ConnectRequestSchema = z
   .object({
     clientName: z.string().openapi({ description: "The agent's name, as its own metadata states it" }),
+    clientHost: z.string().optional().openapi({ description: "The host that publishes the agent's metadata (`claude.ai`): show it beside the name, which the agent chooses itself" }),
+    redirectHost: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ description: "Where the browser returns, when it isn't `clientHost` (`localhost` for an agent on the rider's computer)" }),
     clientUri: z.string().nullable().openapi({ description: "The agent's home page, as its own metadata states it" }),
     logoUri: z.string().nullable(),
     scopes: z.array(z.string()).openapi({ description: "What it asks for: `spots:write` adds spots, edits and videos as you; `offline_access` keeps it connected" }),

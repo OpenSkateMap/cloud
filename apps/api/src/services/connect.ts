@@ -61,6 +61,10 @@ const isOpen = (code: string, now: Date) =>
 
 export interface ConnectRequest {
   readonly clientName: string;
+  /** Who vouches for the agent: its metadata document's host, which `clientName` can't fake. */
+  readonly clientHost: string;
+  /** Where the browser goes back to, when that's another host (a local agent's `localhost`). */
+  readonly redirectHost: string | null;
   readonly clientUri: string | null;
   readonly logoUri: string | null;
   readonly scopes: string[];
@@ -68,12 +72,43 @@ export interface ConnectRequest {
 
 export async function connectRequest(db: Database, code: string, now = new Date()): Promise<Result<ConnectRequest, AppError>> {
   const [row] = await db
-    .select({ clientName: oauthClient.name, clientId: oauthClient.clientId, clientUri: oauthClient.uri, logoUri: oauthClient.icon, scopes: oauthConnectCode.scopes })
+    .select({
+      clientName: oauthClient.name,
+      clientId: oauthClient.clientId,
+      clientUri: oauthClient.uri,
+      logoUri: oauthClient.icon,
+      scopes: oauthConnectCode.scopes,
+      oauthQuery: oauthConnectCode.oauthQuery,
+    })
     .from(oauthConnectCode)
     .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConnectCode.clientId))
     .where(isOpen(code, now));
   if (!row) return err(notFound);
-  return ok({ clientName: row.clientName ?? new URL(row.clientId).host, clientUri: row.clientUri, logoUri: row.logoUri, scopes: row.scopes });
+  const redirectHost = hostOf(new URLSearchParams(row.oauthQuery).get("redirect_uri") ?? "");
+  const clientHost = hostOf(row.clientId) ?? redirectHost ?? row.clientId;
+  return ok({
+    clientName: row.clientName ?? clientHost,
+    clientHost,
+    redirectHost: redirectHost === clientHost ? null : redirectHost,
+    clientUri: row.clientUri,
+    logoUri: row.logoUri,
+    scopes: row.scopes,
+  });
+}
+
+function hostOf(uri: string): string | null {
+  try {
+    const url = new URL(uri);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this browser (by its cookie's secret) started `code`, and nobody has decided it yet. */
+export async function holdsOpenCode(db: Database, code: string, browserSecret: string, now = new Date()): Promise<boolean> {
+  const browserSecretHash = await hashSecret(browserSecret);
+  return (await db.$count(oauthConnectCode, and(isOpen(code, now), eq(oauthConnectCode.browserSecretHash, browserSecretHash)))) > 0;
 }
 
 export async function decideConnect(db: Database, code: string, userId: string, decision: "approved" | "denied", now = new Date()): Promise<Result<void, AppError>> {

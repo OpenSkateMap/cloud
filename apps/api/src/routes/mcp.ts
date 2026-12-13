@@ -2,6 +2,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createMiddleware } from "hono/factory";
 import { MCP_WRITE_SCOPE, mcpResource } from "../auth/oauth.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import { parseAuthSettings } from "../lib/auth-settings.ts";
@@ -37,6 +38,8 @@ export async function callsWriteTool(request: Request): Promise<boolean> {
 }
 
 async function serve(c: Context<AppEnv>, request: Request, user: CurrentUser | undefined) {
+  // The services' helpers (analytics among them) read the rider from the context, as on the app's routes.
+  if (user) c.set("user", user);
   const spendWrite = async () => user !== undefined && (await c.env.WRITE_LIMITER.limit({ key: `contributions:${user.id}` })).success;
   // A fresh server per request, as the stateless transport expects; 2025-era clients get the stateless fallback.
   const handler = createMcpHandler(() => buildMcpServer({ c, user, spendWrite }), {
@@ -49,12 +52,27 @@ async function serve(c: Context<AppEnv>, request: Request, user: CurrentUser | u
   return new Response(await response.text(), response);
 }
 
+const hasBearer = (c: Context<AppEnv>) => /^Bearer\s/i.test(c.req.header("authorization") ?? "");
+
+/**
+ * Anonymous reads, before any database work. Behind an agent platform everyone's calls come from a few addresses,
+ * so they get their own budget per address, sized for a platform's, apart from the app's public routes.
+ */
+const anonymousBudget = createMiddleware<AppEnv>(async (c, next) => {
+  if (!hasBearer(c) && !(await callsWriteTool(c.req.raw))) {
+    const key = clientKey(c.req.header("cf-connecting-ip") ?? "unknown");
+    if (!(await c.env.MCP_LIMITER.limit({ key })).success) return rpcError(429, "Too many requests in a short time", { "Retry-After": "60" });
+  }
+  await next();
+});
+
 export function mcpRoutes(placeLookup: PlaceLookup | null) {
   return new Hono<AppEnv>()
     .on(["GET", "DELETE"], "/mcp", () => new Response("Method not allowed.", { status: 405, headers: { Allow: "POST" } }))
     .post(
       "/mcp",
       bodyLimit({ maxSize: MAX_BODY, onError: () => rpcError(413, "The request body is too large") }),
+      anonymousBudget,
       withDatabase,
       withAuth,
       async (c) => {
@@ -62,12 +80,7 @@ export function mcpRoutes(placeLookup: PlaceLookup | null) {
         const settings = parseAuthSettings(c.env);
         if (!settings) return rpcError(500, "Something went wrong on our side");
         const writes = await callsWriteTool(c.req.raw);
-        if (!/^Bearer\s/i.test(c.req.header("authorization") ?? "") && !writes) {
-          // Anonymous reads share their address's budget; signed-in agents spend their rider's.
-          const key = `mcp:${clientKey(c.req.header("cf-connecting-ip") ?? "unknown")}`;
-          if (!(await c.env.API_LIMITER.limit({ key })).success) return rpcError(429, "Too many requests in a short time", { "Retry-After": "60" });
-          return serve(c, c.req.raw, undefined);
-        }
+        if (!hasBearer(c) && !writes) return serve(c, c.req.raw, undefined);
         const resource = mcpResource(settings.apiOrigin);
         const protectedHandler = requireMcpAuth(
           c.var.auth,
@@ -84,7 +97,8 @@ export function mcpRoutes(placeLookup: PlaceLookup | null) {
             if (!authUser) return rpcError(401, "This account no longer exists");
             const user = currentUserOf(authUser);
             if (user.isErr()) return rpcError(403, user.error.message);
-            if (!(await c.env.API_LIMITER.limit({ key: `account:${user.value.id}` })).success) {
+            // Per rider and agent: one agent's burst never stalls the rider's app or their other agents.
+            if (!(await c.env.API_LIMITER.limit({ key: `mcp:${user.value.id}:${clientId}` })).success) {
               return rpcError(429, "Too many requests in a short time", { "Retry-After": "60" });
             }
             return serve(c, request, user.value);

@@ -34,6 +34,8 @@ export default defineConfig({
       AUTH_LIMITER: bindings.rateLimit({ namespace: "1002", simple: { limit: 20, period: 60 } }),
       WRITE_LIMITER: bindings.rateLimit({ namespace: "1003", simple: { limit: 60, period: 60 } }),
       OUTREACH_LIMITER: bindings.rateLimit({ namespace: "1004", simple: { limit: 10, period: 60 } }),
+      // Anonymous MCP calls per address: agent platforms send every user's reads from a few addresses.
+      MCP_LIMITER: bindings.rateLimit({ namespace: "1006", simple: { limit: 3000, period: 60 } }),
       PHOTOS: bindings.r2({ name: "openskatemap-photos" }),
       // Agents send photos as links; Images makes them upright JPEGs like the app uploads.
       IMAGES: bindings.images(),
@@ -55,6 +57,11 @@ export default defineConfig({
       POSTHOG_PROJECT_TOKEN: bindings.text("phc_ksR9GhRebVK7mepaLCi6iw68bZpmaPD4zTiWkHe26Ppr"),
       POSTHOG_PROJECT_ID: bindings.text("666695"),
       POSTHOG_PERSONAL_API_KEY: bindings.secret(),
+      // The one account app-directory reviewers sign in to with a password (AGENTS.md → AI agents); unset, it's off.
+      REVIEWER_EMAIL: bindings.secret(),
+      REVIEWER_PASSWORD: bindings.secret(),
+      // OpenAI's domain verification token, served at /.well-known/openai-apps-challenge.
+      OPENAI_APPS_CHALLENGE: bindings.secret(),
     },
   },
 });

@@ -5080,6 +5080,17 @@
             "type": "string",
             "description": "The agent's name, as its own metadata states it"
           },
+          "clientHost": {
+            "type": "string",
+            "description": "The host that publishes the agent's metadata (`claude.ai`): show it beside the name, which the agent chooses itself"
+          },
+          "redirectHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the browser returns, when it isn't `clientHost` (`localhost` for an agent on the rider's computer)"
+          },
           "clientUri": {
             "type": [
               "string",

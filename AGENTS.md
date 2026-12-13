@@ -563,6 +563,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   checks; their new spots and edits stay pending, so nothing reaches the map. The reviewer's account is made by
   `DATABASE_URL=... REVIEWER_EMAIL=... bun run --filter @openskatemap/api seed:reviewer` (refuses an address another
   account uses): the test account "App Reviewer" with two private spots in a private collection, "Review samples".
+- **Icon**: the API host answers `/favicon.ico` (a 96 px PNG of the app icon) and `serverInfo.icons` carries the same PNG inline (`src/lib/app-icon.ts`): directories show the MCP host's favicon, and Claude takes only an inline PNG of 64–128 px under 10 KB.
 - **OpenAI's domain check**: `/.well-known/openai-apps-challenge` answers the `OPENAI_APPS_CHALLENGE` secret, 404 while unset.
 - **Cloudflare's WAF** must let `/.well-known/*` and `/api/auth/.well-known/*` through: agents read the discovery
   documents from both. The zone rule "API: block vulnerability scanners" (dashboard-managed) exempts both from its `/.` test.

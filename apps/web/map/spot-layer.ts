@@ -1,20 +1,16 @@
-// Spots on a MapLibre map: clusters as circles, single spots as photo pins that open a card linking to the spot.
 import type { GeoJSONSource, LngLatLike, Map as MapLibreMap, Marker } from "maplibre-gl";
-import type { PinProperties, Pins } from "./pins.ts";
+import type { PinFeature, PinProperties, Pins } from "./pins.ts";
 
 type Library = Pick<typeof import("maplibre-gl"), "LngLatBounds" | "Marker" | "Popup">;
 
 export type SpotLayerOptions = {
   readonly dark: () => boolean;
-  readonly spotURL: (id: string) => string;
-  /** Opens the spot instead of following the card's link, where the page can't navigate itself. */
-  readonly open?: (url: string) => void;
+  readonly card: (spot: PinFeature) => HTMLElement;
   /** For a short map: each card opens below its pin, and the map moves the pin up to make room for it. */
   readonly roomForCards?: boolean;
 };
 
-// The pin's 44 px and the card's offset, so the pin stays whole above its card.
-const PIN_ROOM = 72;
+const PIN_ROOM = 54;
 
 export const openFreeMapStyle = (dark: boolean) => `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
 
@@ -36,7 +32,7 @@ export function showSpots(maplibre: Library, map: MapLibreMap, pins: Pins, optio
   });
   map.on("mouseenter", "clusters", () => (map.getCanvas().style.cursor = "pointer"));
   map.on("mouseleave", "clusters", () => (map.getCanvas().style.cursor = ""));
-  const sync = syncMarkers(maplibre, map, options);
+  const sync = syncMarkers(maplibre, map, pins, options);
   map.on("data", (event) => {
     if (event.dataType === "source" && "sourceId" in event && event.sourceId === "spots") sync();
   });
@@ -67,23 +63,28 @@ function addLayers(map: MapLibreMap, pins: Pins, dark: boolean) {
   });
 }
 
-/** The spots outside clusters as photo pins; each opens a small card that links to the spot. */
-function syncMarkers(maplibre: Library, map: MapLibreMap, options: SpotLayerOptions) {
+function syncMarkers(maplibre: Library, map: MapLibreMap, pins: Pins, options: SpotLayerOptions) {
+  // MapLibre rounds coordinates to the tile grid. Keep the original point for directions.
+  const spots = new globalThis.Map(pins.features.map((spot) => [spot.properties.id, spot]));
   const markers = new globalThis.Map<string, Marker>();
   return () => {
     const shown = new Set<string>();
     for (const feature of map.querySourceFeatures("spots")) {
-      if (feature.properties.cluster || feature.geometry.type !== "Point") continue;
-      const properties = feature.properties as PinProperties;
+      const spot = spots.get(feature.properties.id);
+      if (!spot) continue;
+      const { properties } = spot;
       shown.add(properties.id);
       if (markers.has(properties.id)) continue;
-      const popup = new maplibre.Popup({ offset: 26, closeButton: false, focusAfterOpen: false, maxWidth: "240px", ...(options.roomForCards && { anchor: "top" as const }) }).setDOMContent(
-        card(properties, options),
-      );
+      const popup = new maplibre.Popup({
+        offset: 26,
+        closeButton: false,
+        focusAfterOpen: false,
+        ...(options.roomForCards && { anchor: "top" as const, maxWidth: "none" }),
+      }).setDOMContent(options.card(spot));
       if (options.roomForCards) {
         popup.on("open", () => map.easeTo({ center: popup.getLngLat(), offset: [0, PIN_ROOM - map.getContainer().clientHeight / 2] }));
       }
-      const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(feature.geometry.coordinates as LngLatLike).setPopup(popup).addTo(map);
+      const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(spot.geometry.coordinates).setPopup(popup).addTo(map);
       markers.set(properties.id, marker);
     }
     for (const [id, marker] of markers) {
@@ -109,7 +110,7 @@ function pin(properties: PinProperties) {
   } else if (Object.hasOwn(glyphs, properties.kind)) {
     // INVARIANT: pins.json is cached apart from this script, so an older answer may name no kind.
     button.dataset.kind = properties.kind;
-    button.append(glyph(properties.kind));
+    button.append(glyph(glyphs[properties.kind]));
   }
   return button;
 }
@@ -122,12 +123,11 @@ const glyphs: Record<PinProperties["kind"], { stroke?: string; fill?: string }> 
   plaza: { fill: "M12 3.5 21 8.5H3zM5 10.5h3v7H5zM10.5 10.5h3v7h-3zM16 10.5h3v7h-3zM3 19h18v2H3z" },
 };
 
-function glyph(kind: PinProperties["kind"]) {
+export function glyph({ stroke, fill }: { stroke?: string; fill?: string }) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  const { stroke, fill } = glyphs[kind];
   if (stroke) {
     const path = document.createElementNS(namespace, "path");
     path.setAttribute("d", stroke);
@@ -141,32 +141,24 @@ function glyph(kind: PinProperties["kind"]) {
     const path = document.createElementNS(namespace, "path");
     path.setAttribute("d", fill);
     path.setAttribute("fill", "currentColor");
+    path.setAttribute("fill-rule", "evenodd");
     svg.append(path);
   }
   return svg;
 }
 
-function card(properties: PinProperties, options: SpotLayerOptions) {
-  const link = document.createElement("a");
-  link.className = "pin-card";
-  link.href = options.spotURL(properties.id);
-  const { open } = options;
-  if (open) {
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      open(link.href);
-    });
-  }
+export function cardContent(properties: PinProperties) {
+  const content = document.createDocumentFragment();
   if (typeof properties.photo === "string") {
     const image = document.createElement("img");
     image.src = properties.photo;
     image.alt = "";
-    link.append(image);
+    content.append(image);
   }
   const title = document.createElement("b");
   title.textContent = properties.title;
   const meta = document.createElement("span");
   meta.textContent = properties.meta;
-  link.append(title, meta);
-  return link;
+  content.append(title, meta);
+  return content;
 }

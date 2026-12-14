@@ -1,6 +1,6 @@
 // The city pages' map, loaded only there: MapLibre from our own origin with OpenFreeMap's tiles.
 import type { Pins } from "./pins.ts";
-import { openFreeMapStyle, pinsBounds, showSpots } from "./spot-layer.ts";
+import { cardContent, openFreeMapStyle, pinsBounds, showSpots } from "./spot-layer.ts";
 
 type Library = typeof import("maplibre-gl");
 
@@ -34,5 +34,14 @@ async function start(container: HTMLElement, pinsURL: string) {
     attributionControl: { compact: true },
   });
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
-  showSpots(maplibre, map, pins, { dark: () => dark, spotURL: (id) => `/spots/${encodeURIComponent(id)}` });
+  showSpots(maplibre, map, pins, {
+    dark: () => dark,
+    card: ({ properties }) => {
+      const link = document.createElement("a");
+      link.className = "pin-card";
+      link.href = `/spots/${encodeURIComponent(properties.id)}`;
+      link.append(cardContent(properties));
+      return link;
+    },
+  });
 }

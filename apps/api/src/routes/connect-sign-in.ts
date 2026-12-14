@@ -26,17 +26,19 @@ import {
   REVIEWER_PATH,
   reviewerSignInPage,
 } from "../auth/connect-page.ts";
+import { exchangeAuthorizationCode, identityTokenAudience } from "../auth/apple-tokens.ts";
 import { CONNECT_PAGE_PATH } from "../auth/oauth.ts";
 import { reviewerCredentialsMatch } from "../auth/reviewer.ts";
-import { appleName, googleIdToken, WEB_SIGN_IN_PATH, webAuthorizationUrl, webCallbackPath } from "../auth/web-sign-in.ts";
+import { appleName, callbackUrl, googleIdToken, WEB_SIGN_IN_PATH, webAuthorizationUrl, webCallbackPath } from "../auth/web-sign-in.ts";
 import type { AppEnv } from "../env.ts";
-import { parseAuthSettings, parseReviewerSettings } from "../lib/auth-settings.ts";
+import { parseAppleTokenSettings, parseAuthSettings, parseReviewerSettings } from "../lib/auth-settings.ts";
 import { EmailSchema, mailFreshCode } from "../lib/sign-in-email.ts";
 import { clientKey, rateLimitByIp } from "../middleware/rate-limit.ts";
 import { currentUserOf } from "../middleware/require-user.ts";
 import { withAuth } from "../middleware/with-auth.ts";
 import { withDatabase } from "../middleware/with-database.ts";
 import { cancelAppleAccountDeletion } from "../services/apple-account-events.ts";
+import { storeAppleToken } from "../services/apple-tokens.ts";
 import { connectRequest, decideConnect, holdsOpenCode, normalizeConnectCode } from "../services/connect.ts";
 import { redeemCode } from "../services/email-codes.ts";
 import { accountFor, emailIdentity, verifyIdToken } from "../services/sign-in-methods.ts";
@@ -155,8 +157,19 @@ export const connectSignIn = new Hono<AppEnv>()
     const back = await returningFlow(c, "apple", field("state"));
     if (!back) return returned(c);
     const { settings, flow } = back;
-    const idToken = field("id_token");
-    if (!idToken) return connectPageFor(c, flow.code, "Apple sign-in was cancelled.");
+    const code = field("code");
+    if (!code) return connectPageFor(c, flow.code, "Apple sign-in was cancelled.");
+    const apple = parseAppleTokenSettings(c.env);
+    const clientId = settings.appleServicesId;
+    if (!apple || !clientId) return returned(c);
+    // Bind the identity and the revocation token to the same single-use code.
+    const tokens = await exchangeAuthorizationCode(apple.key, clientId, code, fetch, callbackUrl(settings, "apple"));
+    if (tokens.isErr()) {
+      console.warn("Apple web code exchange failed", { reason: tokens.error });
+      return connectPageFor(c, flow.code, notVerified("Apple"));
+    }
+    const idToken = tokens.value.id_token;
+    if (!idToken || identityTokenAudience(idToken) !== clientId) return connectPageFor(c, flow.code, notVerified("Apple"));
     const name = appleName(field("user"));
     let signedIn;
     try {
@@ -174,6 +187,7 @@ export const connectSignIn = new Hono<AppEnv>()
     if (!("token" in signedIn) || !signedIn.token) return connectPageFor(c, flow.code, notVerified("Apple"));
     // Only the account is needed; the connection gets its own session when the decision is claimed.
     await (await c.var.auth.$context).internalAdapter.deleteSession(signedIn.token);
+    await storeAppleToken(c.var.database.db, apple, signedIn.user.id, clientId, tokens.value.refresh_token);
     return consentFor(c, flow.code, signedIn.user.id);
   })
   .post(EMAIL_PATH, withAuth, async (c) => {

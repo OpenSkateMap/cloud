@@ -30,7 +30,7 @@ export function parseAuthSettings(env: unknown): AuthSettings | undefined {
     secret: parsed.data.BETTER_AUTH_SECRET,
     appleBundleIds: parsed.data.APPLE_BUNDLE_IDS,
     googleClientIds: parsed.data.GOOGLE_CLIENT_IDS,
-    appleServicesId: parsed.data.APPLE_WEB_SERVICES_ID,
+    appleServicesId: parsed.data.APPLE_WEB_SERVICES_ID && parseAppleTokenSettings(env) ? parsed.data.APPLE_WEB_SERVICES_ID : undefined,
     googleWebClient:
       parsed.data.GOOGLE_WEB_CLIENT_ID && parsed.data.GOOGLE_WEB_CLIENT_SECRET
         ? { id: parsed.data.GOOGLE_WEB_CLIENT_ID, secret: parsed.data.GOOGLE_WEB_CLIENT_SECRET }

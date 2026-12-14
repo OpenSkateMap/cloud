@@ -16,12 +16,16 @@ export async function rememberAppleToken(
   if (!clientId || !settings.bundleIds.includes(clientId)) return err("The identity token's audience isn't one of our apps");
   const exchanged = await exchangeAuthorizationCode(settings.key, clientId, authorizationCode, fetcher);
   if (exchanged.isErr()) return err(exchanged.error);
-  const refreshToken = await symmetricEncrypt({ key: settings.secret, data: exchanged.value });
+  await storeAppleToken(db, settings, userId, clientId, exchanged.value.refresh_token);
+  return ok(undefined);
+}
+
+export async function storeAppleToken(db: Database, settings: AppleTokenSettings, userId: string, clientId: string, token: string): Promise<void> {
+  const refreshToken = await symmetricEncrypt({ key: settings.secret, data: token });
   await db
     .insert(appleToken)
     .values({ userId, clientId, refreshToken })
     .onConflictDoUpdate({ target: appleToken.userId, set: { clientId, refreshToken, updatedAt: new Date() } });
-  return ok(undefined);
 }
 
 export async function revokeAppleToken(db: Database, settings: AppleTokenSettings, userId: string, fetcher?: Fetch): Promise<Result<"revoked" | "none", string>> {

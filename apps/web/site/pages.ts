@@ -100,6 +100,7 @@ ${faqs.map((faq) => `### ${faq.question}\n\n${faq.answer}${faq.link ? ` [${faq.l
 - **Free, no ads.** Every spot and every feature is free, and the map works offline.
 `,
     "robots.txt": robots,
+    "open-in-app.js": await readFile(path.join(import.meta.dirname, "open-in-app.js"), "utf8"),
     "spot.html": layout({
       title: `A spot on ${site.name}`,
       description: "A skate spot shared from OpenSkateMap.",

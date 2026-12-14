@@ -10,15 +10,11 @@ const tiles = "https://tiles.openfreemap.org";
 /** The map's worker is a module of its own, so it carries its own policy: it only fetches tiles and glyphs. */
 export const mapWorkerPolicy = `default-src 'none'; connect-src ${tiles}`;
 
-/**
- * Pages that show spot photos also allow images from the photo host. Map pages also allow, and only they:
- * MapLibre's stylesheet ('self' in style-src), our map module and MapLibre's ('self' in script-src), its tile worker
- * ('self' in worker-src), the pins and OpenFreeMap's style, tiles, glyphs and sprites (connect-src), and the images
- * MapLibre decodes from blobs (blob: in img-src). Never unsafe-inline or unsafe-eval.
- */
-export function securityHeaders(options: { imageOrigins?: readonly string[]; map?: boolean } = {}) {
+export type PagePolicy = { imageOrigins?: readonly string[]; map?: boolean; appLink?: boolean };
+
+export function securityHeaders(options: PagePolicy = {}) {
   const images = ["'self'", "data:", ...(options.map ? ["blob:"] : []), ...(options.imageOrigins ?? [])].join(" ");
-  const map = options.map ? `; script-src 'self'; worker-src 'self'; connect-src 'self' ${tiles}` : "";
+  const scripts = options.map ? `; script-src 'self'; worker-src 'self'; connect-src 'self' ${tiles}` : options.appLink ? "; script-src 'self'; worker-src 'none'" : "";
   return {
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
@@ -26,7 +22,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[]; map
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Content-Security-Policy": `default-src 'none'; style-src '${pageStylesheet.hash}'${options.map ? " 'self'" : ""}; img-src ${images}${map}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "Content-Security-Policy": `default-src 'none'; style-src '${pageStylesheet.hash}'${options.map ? " 'self'" : ""}; img-src ${images}${scripts}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   } as const;
 }
 
@@ -96,7 +92,7 @@ ${pinCardStyles}
 .button { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; text-decoration: none; margin: 0 0 16px; }
 ` };
 
-export const appStoreLink = `<a class="button" href="${site.appStore}">View on the App Store</a>`;
+export const appStoreLink = `<a id="open-in-app" class="button" href="${site.appStore}">Open in app</a>`;
 
 export const escapeHTML = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");

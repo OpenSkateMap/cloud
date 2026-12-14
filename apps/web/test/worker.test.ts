@@ -123,6 +123,7 @@ describe("the site's Worker", () => {
     expect(response.headers.get("content-security-policy")).not.toContain("unsafe-inline");
     expect(response.headers.get("content-security-policy")).not.toContain("script-src");
     expect(page).toContain('href="openskatemap://connect/ABCDEFGH"');
+    expect(page).toContain('href="https://apps.apple.com/app/id6822363864"');
     expect(page).toContain("ABCD-EFGH");
     expect(await (await createHandler()(new Request("https://openskatemap.app/connect/<script>"), env, context())).text()).not.toContain("openskatemap://");
   });
@@ -419,6 +420,8 @@ describe("the site's Worker", () => {
     const cities: CityGuideSummary[] = [{ slug: "london", name: "London", countryCode: "GB", spotCount: 2 }, { slug: "paris", name: "Paris", countryCode: "FR", spotCount: 1 }];
     const { env } = fakes({}, { cities });
     const index = await (await createHandler()(new Request("https://openskatemap.app/cities"), env, context())).text();
+    expect(index).toContain('href="https://apps.apple.com/app/id6822363864"');
+    expect(index).toContain('name="apple-itunes-app" content="app-id=6822363864"');
     expect(index).toContain('<a href="/cities/london"><b>London</b><span>United Kingdom · 2 spots</span></a>');
     expect(index).toContain("<span>France · 1 spot</span>");
     const sitemap = await createHandler()(new Request("https://openskatemap.app/sitemap-cities.xml"), env, context());

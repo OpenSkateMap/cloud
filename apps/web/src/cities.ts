@@ -70,7 +70,7 @@ const spotLine = (spot: GuideSpot) => [kindTitles[spot.kind], spot.obstacles.joi
 const installCall = `<section class="cta">
 <h2>Find them on the map</h2>
 <p>${site.name} is free on iPhone. Open a spot to see where it is and get directions.</p>
-<p><a class="button" href="${site.testFlight}">Join on TestFlight</a></p>
+<p><a class="button" href="${site.appStore}">Get it on the App Store</a></p>
 </section>`;
 
 function photoSpot(spot: GuideSpot & { cover: NonNullable<GuideSpot["cover"]> }) {

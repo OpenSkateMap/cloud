@@ -182,11 +182,11 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-
 .close-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
 .close h2 { margin-top: 40px; font-size: clamp(36px, 4.6vw, 52px); line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
 .close p { margin-top: 10px; font-size: 17px; color: var(--dim); }
-.tf { display: inline-flex; align-items: center; gap: 10px; height: 46px; margin-top: 26px; padding: 0 22px 0 14px; border-radius: 999px; background: rgba(91, 164, 245, 0.08); border: 1px solid rgba(91, 164, 245, 0.22); color: #0b63ce; font-size: 17px; font-weight: 500; transition: transform 0.16s var(--out); }
-.tf img { border-radius: 23%; }
-.tf:active { transform: scale(0.97); }
-.tf.tf-small { height: 36px; margin: 0; padding: 0 14px 0 9px; gap: 7px; font-size: 15px; }
-.tf.tf-small img { width: 20px; height: 20px; }
+.install { display: inline-flex; align-items: center; gap: 10px; height: 46px; margin-top: 26px; padding: 0 22px 0 14px; border-radius: 999px; background: rgba(91, 164, 245, 0.08); border: 1px solid rgba(91, 164, 245, 0.22); color: #0b63ce; font-size: 17px; font-weight: 500; transition: transform 0.16s var(--out); }
+.install img { border-radius: 23%; }
+.install:active { transform: scale(0.97); }
+.install.install-small { height: 36px; margin: 0; padding: 0 14px 0 9px; gap: 7px; font-size: 15px; }
+.install.install-small img { width: 20px; height: 20px; }
 
 .foot { padding-block: 40px calc(40px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
 .foot-row { display: flex; justify-content: center; align-items: center; gap: 20px; }

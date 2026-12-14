@@ -74,7 +74,7 @@ export async function buildPages(directory: string, options: { home: string; con
 
 > ${homeCopy.description}
 
-- [Join the beta on TestFlight](${site.testFlight})
+- [Download on the App Store](${site.appStore})
 - [Source code on GitHub](${site.github})
 - [Skate spots by city](${site.origin}/cities)
 

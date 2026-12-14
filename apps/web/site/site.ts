@@ -9,7 +9,6 @@ export const site = {
   github: "https://github.com/OpenSkateMap",
   appStoreId,
   appStore: `https://apps.apple.com/app/id${appStoreId}`,
-  testFlight: "https://testflight.apple.com/join/3pFyeYVS",
   appIDs: ["MD55Y22MQS.com.ertembiyik.openskatemap", "MD55Y22MQS.com.ertembiyik.openskatemap.dev"],
 } as const;
 

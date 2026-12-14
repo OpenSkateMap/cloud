@@ -80,7 +80,7 @@ export function connectPage(rawCode: string) {
 <p class="lede">An AI agent asked to add spots to ${site.name} for you. Open the app to approve or turn it down.</p>
 <p class="code">${escapeHTML(`${code.slice(0, 4)}-${code.slice(4)}`)}</p>
 <p><a class="button" href="openskatemap://connect/${encodeURIComponent(code)}">Open ${site.name}</a></p>
-<p class="soon">No app yet? <a href="${site.testFlight}">Get ${site.name} on TestFlight</a></p>`,
+<p class="soon">No app yet? <a href="${site.appStore}">Get ${site.name} on the App Store</a></p>`,
   });
 }
 

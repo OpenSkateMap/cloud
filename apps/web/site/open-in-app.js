@@ -12,9 +12,12 @@ if (isiOS && link && appURL) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     cancel();
+    // Safari may resume an overdue timer before it reports the handoff to the app.
     fallback = setTimeout(() => {
-      if (document.visibilityState === "visible") location.assign(link.href);
-    }, 1400);
+      fallback = setTimeout(() => {
+        if (document.visibilityState === "visible") location.assign(link.href);
+      }, 500);
+    }, 4500);
     location.assign(appURL);
   });
 }

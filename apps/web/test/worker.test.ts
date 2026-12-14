@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import config from "../wrangler.jsonc";
+import { pageStylesheet } from "../site/layout.ts";
 import { layOutSpotCard, spotCardTile } from "../site/spot-card-layout.ts";
 import type { Pins } from "../map/pins.ts";
 import type { CityGuide, CityGuideSummary } from "../src/cities.ts";
@@ -55,7 +56,13 @@ function fakes(cards: Record<string, SpotCard | "error">, guides: { cities?: Cit
     },
   });
   const env: WorkerEnv = {
-    ASSETS: { fetch: async (request) => named(new Response(`asset ${new URL(request.url).pathname}`), new URL(request.url).pathname) },
+    ASSETS: {
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        const head = path === "/spot" || path === "/collection" ? "<head></head>" : "";
+        return named(new Response(`${head}asset ${path}`), path);
+      },
+    },
     API: {
       async fetch(request) {
         apiCalls.push(request);
@@ -104,8 +111,8 @@ const context = () => {
 const visitor = { headers: { "cf-connecting-ip": "203.0.113.7" } };
 
 describe("the site's Worker", () => {
-  test("runs only for spot pages, spot cards, city pages, connect links, the analytics proxy and pages with a Markdown twin; everything else stays static", () => {
-    expect(config.assets.run_worker_first).toEqual(["/spots/*", "/cards/spots/*", "/cities", "/cities/*", "/sitemap-cities.xml", "/connect/*", `${analyticsPath}*`, ...Object.keys(markdownTwins)]);
+  test("runs only for spot and collection pages, spot cards, city pages, connect links, the analytics proxy and pages with a Markdown twin", () => {
+    expect(config.assets.run_worker_first).toEqual(["/spots/*", "/collections/*", "/cards/spots/*", "/cities", "/cities/*", "/sitemap-cities.xml", "/connect/*", `${analyticsPath}*`, ...Object.keys(markdownTwins)]);
   });
 
   test("a connect link offers the app by its own scheme, uncached, under the strict policy", async () => {
@@ -114,6 +121,7 @@ describe("the site's Worker", () => {
     const page = await response.text();
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("content-security-policy")).not.toContain("unsafe-inline");
+    expect(response.headers.get("content-security-policy")).not.toContain("script-src");
     expect(page).toContain('href="openskatemap://connect/ABCDEFGH"');
     expect(page).toContain("ABCD-EFGH");
     expect(await (await createHandler()(new Request("https://openskatemap.app/connect/<script>"), env, context())).text()).not.toContain("openskatemap://");
@@ -154,7 +162,7 @@ describe("the site's Worker", () => {
     expect(home.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
   });
 
-  test("a known spot's page names it, its kind and city, and shares its own card, nothing else", async () => {
+  test("a spot page shows the cover and reserves the share card for previews", async () => {
     const { env, apiCalls } = fakes({ [card.id]: card });
     const response = await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`, visitor), env, context());
     const html = await response.text();
@@ -168,11 +176,50 @@ describe("the site's Worker", () => {
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).toContain("<h1>Southbank Undercroft</h1>");
-    expect(html).not.toContain("photos/cover.jpg");
+    const body = html.slice(html.indexOf("<body>"));
+    expect(body).toContain("Plaza · London");
+    expect(body).toContain('src="https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg"');
+    expect(body).toContain('width="1600" height="1200"');
+    expect(body).not.toContain("/cards/spots/");
+    expect(body).not.toContain("Get the pin");
+    expect(body).not.toContain('id="map"');
+    expect(body).toContain('href="https://apps.apple.com/app/id6822363864">Open in app</a>');
     expect(response.headers.get("cache-control")).toBe("public, max-age=300");
-    expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data:");
+    const policy = response.headers.get("content-security-policy");
+    expect(policy).toContain("img-src 'self' data: https://images.openskatemap.app;");
+    expect(policy).toContain("script-src 'self'; worker-src 'none';");
+    expect(policy).not.toContain("unsafe-inline");
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
     expect(apiCalls[0]?.headers.get("cf-connecting-ip")).toBe("203.0.113.7");
+  });
+
+  test("the banner and served script use only the shared path, even on fallback pages", async () => {
+    const { env, apiCalls } = fakes({ [card.id]: { ...card, cover: null } });
+    const handle = createHandler();
+    for (const path of [`spots/${card.id}`, "spots/gone", "collections/list-1", "collections/list-1/map"]) {
+      const response = await handle(new Request(`https://preview.example/${path}/?extra=ignored`), env, context());
+      const html = await response.text();
+      expect(html).toContain(`<meta name="apple-itunes-app" content="app-id=6822363864, app-argument=https://openskatemap.app/${path}">`);
+      expect(html).toContain(`<script defer src="/open-in-app.js" data-app-url="openskatemap://${path}"></script>`);
+      expect(response.headers.get("content-security-policy")).toBe(
+        `default-src 'none'; style-src '${pageStylesheet.hash}'; img-src 'self' data:; script-src 'self'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      );
+      expect(response.headers.get("x-robots-tag")).toBe("noindex");
+      if (path.startsWith("collections/")) expect(html).toContain("asset /collection");
+    }
+    expect(apiCalls).toHaveLength(2);
+  });
+
+  test("a spot without a cover shows only its details and keeps the default image policy", async () => {
+    const { env } = fakes({ [card.id]: { ...card, cover: null } });
+    const response = await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`), env, context());
+    const html = await response.text();
+    expect(html).toContain('<p class="meta">Plaza · London</p>');
+    expect(html).toContain('id="open-in-app"');
+    expect(html).not.toContain('class="pin"');
+    expect(html).not.toContain("<img");
+    expect(html).toContain(`<meta property="og:image" content="https://openskatemap.app/cards/spots/${card.id}/42-2.jpg">`);
+    expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data:;");
   });
 
   test("a name is escaped wherever it lands", async () => {
@@ -196,7 +243,7 @@ describe("the site's Worker", () => {
   test("a spot page links to its city's page when the API names the city's slug", async () => {
     const { env } = fakes({ [card.id]: { ...card, citySlug: "london" }, bare: { ...card, id: "bare", city: null, citySlug: null } });
     const html = await (await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`), env, context())).text();
-    expect(html).toContain('<p class="back"><a href="/cities/london">← Skate spots in London</a></p>');
+    expect(html).toContain('href="/cities/london">More spots in London<');
     const bare = await (await createHandler()(new Request("https://openskatemap.app/spots/bare"), env, context())).text();
     expect(bare).not.toContain("/cities/");
     expect(bare).toContain('content="Southbank Undercroft, a plaza skate spot. See photos');
@@ -207,13 +254,15 @@ describe("the site's Worker", () => {
     const cache = memoryCache();
     const handle = createHandler({ cache });
     const unknown = await handle(new Request("https://openskatemap.app/spots/gone"), env, context());
-    expect(await unknown.text()).toBe("asset /spot");
+    expect(await unknown.text()).toContain("asset /spot");
     expect(unknown.status).toBe(404);
     expect(unknown.headers.get("cache-control")).toBe("public, max-age=300");
     const ctx = context();
     const failed = await handle(new Request("https://openskatemap.app/spots/broken"), env, ctx);
     await ctx.settle();
-    expect(await failed.text()).toBe("asset /spot");
+    const fallback = await failed.text();
+    expect(fallback).toContain("asset /spot");
+    expect(fallback).toContain('data-app-url="openskatemap://spots/broken"');
     expect(failed.status).toBe(200);
     expect(failed.headers.get("cache-control")).toBe("public, max-age=0");
     expect(cache.entries.has("https://openskatemap.app/spots/broken")).toBe(false);

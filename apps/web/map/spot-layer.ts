@@ -1,20 +1,13 @@
-// Spots on a MapLibre map: clusters as circles, single spots as photo pins that open a card linking to the spot.
 import type { GeoJSONSource, LngLatLike, Map as MapLibreMap, Marker } from "maplibre-gl";
-import type { PinProperties, Pins } from "./pins.ts";
+import { glyphs, type Glyph, type PinFeature, type PinProperties, type Pins } from "./pins.ts";
 
-type Library = Pick<typeof import("maplibre-gl"), "LngLatBounds" | "Marker" | "Popup">;
+type Library = Pick<typeof import("maplibre-gl"), "LngLatBounds" | "Marker">;
 
 export type SpotLayerOptions = {
   readonly dark: () => boolean;
-  readonly spotURL: (id: string) => string;
-  /** Opens the spot instead of following the card's link, where the page can't navigate itself. */
-  readonly open?: (url: string) => void;
-  /** For a short map: each card opens below its pin, and the map moves the pin up to make room for it. */
-  readonly roomForCards?: boolean;
+  readonly onMarker: (marker: Marker, spot: PinFeature) => void;
+  readonly onRemove?: (marker: Marker) => void;
 };
-
-// The pin's 44 px and the card's offset, so the pin stays whole above its card.
-const PIN_ROOM = 72;
 
 export const openFreeMapStyle = (dark: boolean) => `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
 
@@ -36,11 +29,12 @@ export function showSpots(maplibre: Library, map: MapLibreMap, pins: Pins, optio
   });
   map.on("mouseenter", "clusters", () => (map.getCanvas().style.cursor = "pointer"));
   map.on("mouseleave", "clusters", () => (map.getCanvas().style.cursor = ""));
-  const sync = syncMarkers(maplibre, map, options);
+  const sync = syncMarkers(maplibre, map, pins, options);
   map.on("data", (event) => {
     if (event.dataType === "source" && "sourceId" in event && event.sourceId === "spots") sync();
   });
   map.on("moveend", sync);
+  map.on("idle", sync);
 }
 
 function addLayers(map: MapLibreMap, pins: Pins, dark: boolean) {
@@ -67,27 +61,29 @@ function addLayers(map: MapLibreMap, pins: Pins, dark: boolean) {
   });
 }
 
-/** The spots outside clusters as photo pins; each opens a small card that links to the spot. */
-function syncMarkers(maplibre: Library, map: MapLibreMap, options: SpotLayerOptions) {
+function syncMarkers(maplibre: Library, map: MapLibreMap, pins: Pins, options: SpotLayerOptions) {
+  // MapLibre rounds coordinates to the tile grid. Keep the original point for directions.
+  const spots = new globalThis.Map(pins.features.map((spot) => [spot.properties.id, spot]));
   const markers = new globalThis.Map<string, Marker>();
   return () => {
     const shown = new Set<string>();
     for (const feature of map.querySourceFeatures("spots")) {
-      if (feature.properties.cluster || feature.geometry.type !== "Point") continue;
-      const properties = feature.properties as PinProperties;
-      shown.add(properties.id);
-      if (markers.has(properties.id)) continue;
-      const popup = new maplibre.Popup({ offset: 26, closeButton: false, focusAfterOpen: false, maxWidth: "240px", ...(options.roomForCards && { anchor: "top" as const }) }).setDOMContent(
-        card(properties, options),
-      );
-      if (options.roomForCards) {
-        popup.on("open", () => map.easeTo({ center: popup.getLngLat(), offset: [0, PIN_ROOM - map.getContainer().clientHeight / 2] }));
-      }
-      const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(feature.geometry.coordinates as LngLatLike).setPopup(popup).addTo(map);
-      markers.set(properties.id, marker);
+      const id: unknown = feature.properties.id;
+      if (typeof id !== "string") continue;
+      const spot = spots.get(id);
+      if (!spot) continue;
+      const { properties } = spot;
+      shown.add(id);
+      if (markers.has(id)) continue;
+      const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(spot.geometry.coordinates).addTo(map);
+      options.onMarker(marker, spot);
+      markers.set(id, marker);
     }
+    // During a theme change the replacement source briefly has no tiles.
+    if (!map.getSource("spots") || !map.isSourceLoaded("spots")) return;
     for (const [id, marker] of markers) {
       if (shown.has(id)) continue;
+      options.onRemove?.(marker);
       marker.remove();
       markers.delete(id);
     }
@@ -109,25 +105,16 @@ function pin(properties: PinProperties) {
   } else if (Object.hasOwn(glyphs, properties.kind)) {
     // INVARIANT: pins.json is cached apart from this script, so an older answer may name no kind.
     button.dataset.kind = properties.kind;
-    button.append(glyph(properties.kind));
+    button.append(glyph(glyphs[properties.kind]));
   }
   return button;
 }
 
-/** A spot without a photo: its kind's mark on the kind's tile colours (`pin-styles.ts`), as the app draws it. */
-const glyphs: Record<PinProperties["kind"], { stroke?: string; fill?: string }> = {
-  street: { stroke: "M7 3 5 21M17 3l2 18M12 4v3M12 10.5v3M12 17v3" },
-  park: { stroke: "M3 10.5c1 1.6 2.2 2.2 3.6 2.2h10.8c1.4 0 2.6-.6 3.6-2.2", fill: "M5.4 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0ZM14.8 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0Z" },
-  diy: { stroke: "M13 11 5 19", fill: "M9.5 7.5 14 3l7 7-2.2 2.2-2.6-1.4-2.5 2.5z" },
-  plaza: { fill: "M12 3.5 21 8.5H3zM5 10.5h3v7H5zM10.5 10.5h3v7h-3zM16 10.5h3v7h-3zM3 19h18v2H3z" },
-};
-
-function glyph(kind: PinProperties["kind"]) {
+export function glyph({ stroke, fill }: Glyph) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  const { stroke, fill } = glyphs[kind];
   if (stroke) {
     const path = document.createElementNS(namespace, "path");
     path.setAttribute("d", stroke);
@@ -141,32 +128,23 @@ function glyph(kind: PinProperties["kind"]) {
     const path = document.createElementNS(namespace, "path");
     path.setAttribute("d", fill);
     path.setAttribute("fill", "currentColor");
+    path.setAttribute("fill-rule", "evenodd");
     svg.append(path);
   }
   return svg;
 }
 
-function card(properties: PinProperties, options: SpotLayerOptions) {
-  const link = document.createElement("a");
-  link.className = "pin-card";
-  link.href = options.spotURL(properties.id);
-  const { open } = options;
-  if (open) {
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      open(link.href);
-    });
-  }
+export function cardContent(properties: PinProperties) {
+  let image: HTMLImageElement | undefined;
   if (typeof properties.photo === "string") {
-    const image = document.createElement("img");
+    image = document.createElement("img");
     image.src = properties.photo;
     image.alt = "";
-    link.append(image);
+    image.addEventListener("error", () => image?.remove());
   }
   const title = document.createElement("b");
   title.textContent = properties.title;
   const meta = document.createElement("span");
   meta.textContent = properties.meta;
-  link.append(title, meta);
-  return link;
+  return { image, title, meta };
 }

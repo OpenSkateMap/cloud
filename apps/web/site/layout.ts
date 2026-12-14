@@ -10,15 +10,11 @@ const tiles = "https://tiles.openfreemap.org";
 /** The map's worker is a module of its own, so it carries its own policy: it only fetches tiles and glyphs. */
 export const mapWorkerPolicy = `default-src 'none'; connect-src ${tiles}`;
 
-/**
- * Pages that show spot photos also allow images from the photo host. Map pages also allow, and only they:
- * MapLibre's stylesheet ('self' in style-src), our map module and MapLibre's ('self' in script-src), its tile worker
- * ('self' in worker-src), the pins and OpenFreeMap's style, tiles, glyphs and sprites (connect-src), and the images
- * MapLibre decodes from blobs (blob: in img-src). Never unsafe-inline or unsafe-eval.
- */
-export function securityHeaders(options: { imageOrigins?: readonly string[]; map?: boolean } = {}) {
+export type PagePolicy = { imageOrigins?: readonly string[]; map?: boolean; appLink?: boolean };
+
+export function securityHeaders(options: PagePolicy = {}) {
   const images = ["'self'", "data:", ...(options.map ? ["blob:"] : []), ...(options.imageOrigins ?? [])].join(" ");
-  const map = options.map ? `; script-src 'self'; worker-src 'self'; connect-src 'self' ${tiles}` : "";
+  const scripts = options.map ? `; script-src 'self'; worker-src 'self'; connect-src 'self' ${tiles}` : options.appLink ? "; script-src 'self'; worker-src 'none'" : "";
   return {
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
@@ -26,7 +22,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[]; map
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Content-Security-Policy": `default-src 'none'; style-src '${pageStylesheet.hash}'${options.map ? " 'self'" : ""}; img-src ${images}${map}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "Content-Security-Policy": `default-src 'none'; style-src '${pageStylesheet.hash}'${options.map ? " 'self'" : ""}; img-src ${images}${scripts}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   } as const;
 }
 
@@ -34,7 +30,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[]; map
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-0I0fe1R4XiDe1Z3ICkP8go36h/sas0m7OxYLKjS9Y50=", text: `
+export const pageStylesheet = { hash: "sha256-InpUxQZZaylcVWB589FmqVwo8nZbks104BEvKWtkSEU=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -60,7 +56,42 @@ footer a { color: var(--muted); }
 .lede { font-size: 20px; line-height: 1.45; margin: 0 0 8px; max-width: 30ch; }
 .soon { color: var(--muted); margin: 0 0 48px; }
 .meta { color: var(--muted); margin: 0 0 20px; }
-.card { display: block; width: 100%; height: auto; border-radius: 16px; margin: 0 0 24px; }
+.spot-page { max-width: 640px; display: flex; flex-direction: column; min-height: 100svh; overflow-wrap: anywhere; }
+.spot-page header { display: flex; gap: 18px; justify-content: space-between; align-items: center; padding: 0; }
+.spot-page .wordmark { font-size: 16px; font-weight: 700; letter-spacing: -0.025em; }
+.spot-page header a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
+.spot-page .more { color: var(--muted); font-size: 14px; font-weight: 500; gap: 5px; }
+.spot-page .more svg { flex: none; width: 16px; height: 16px; }
+.spot-page main { padding: 14px 0 0; }
+.spot-page footer { margin-top: auto; border: 0; padding-top: 36px; font-size: 13px; }
+.spot { padding: 32px 0; }
+.spot:has(.spot-cover) { display: grid; align-items: center; grid-template-columns: 1.2fr 1fr; gap: 30px; padding: 0; }
+.spot-cover { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--rule); }
+.spot h1 { margin: 0; font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.spot .meta { margin: 8px 0 26px; font-size: 16px; line-height: 1.3; }
+.spot .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; margin: 0; font-size: 16px; line-height: 1.3; }
+@media (max-width: 595px) {
+  .spot-page header { display: contents; }
+  .spot-page .wordmark { align-self: flex-start; font-size: 15px; }
+  .spot-page main { padding-top: 10px; }
+  .spot-page .more { order: 1; align-self: center; margin-top: 6px; }
+  .spot-page footer { order: 2; }
+  .spot { padding: 10px 0 0; }
+  .spot:has(.spot-cover) { display: block; }
+  .spot-cover { max-width: 390px; margin: 0 auto 18px; }
+  .spot h1 { font-size: clamp(24px, 7.2vw, 30px); }
+  .spot .meta { margin: 5px 0 20px; font-size: 15px; }
+  .spot .button { width: 100%; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .spot-page .more:hover { text-decoration: underline; }
+  .spot .button:hover { opacity: 0.88; }
+}
+.spot .button:active { opacity: 0.72; }
+@media (prefers-reduced-motion: no-preference) {
+  .spot .button { transition: transform 130ms cubic-bezier(.23,1,.32,1), opacity 120ms ease; }
+  .spot .button:active { transform: scale(.97); }
+}
 .code { font: 600 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; margin: 16px 0 24px; }
 .spots { list-style: none; padding: 0; margin: 24px 0 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
 .spots li, .places li { margin: 0; }
@@ -87,6 +118,8 @@ ${darkPinStyles("  ")}
 ${pinCardStyles}
 .button { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; text-decoration: none; margin: 0 0 16px; }
 ` };
+
+export const appStoreLink = `<a id="open-in-app" class="button" href="${site.appStore}">Open in app</a>`;
 
 export const escapeHTML = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -123,7 +156,12 @@ export function layout(options: {
   noindex?: boolean;
   jsonLd?: object;
   map?: boolean;
+  spot?: { city: string | null; slug: string | null | undefined };
 }) {
+  const { spot } = options;
+  const more = spot?.city && spot.slug
+    ? `<a class="more" href="/cities/${escapeHTML(spot.slug)}">More spots in ${escapeHTML(spot.city)}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>`
+    : "";
   const alternate = options.markdownTwin
     ? `<link rel="alternate" type="text/markdown" href="${options.markdownTwin}">`
     : "";
@@ -143,8 +181,8 @@ ${options.map ? '<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script t
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
-<div class="page">
-<header><a class="wordmark" href="/">${site.name}</a></header>
+<div class="page${spot ? " spot-page" : ""}">
+<header><a class="wordmark" href="/">${site.name}</a>${more}</header>
 <main>
 ${options.body}
 </main>
@@ -154,4 +192,3 @@ ${options.body}
 </html>
 `;
 }
-

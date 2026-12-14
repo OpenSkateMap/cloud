@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { prefersMarkdown } from "./accept.ts";
 import { cardFonts } from "../site/fonts.ts";
-import { escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
+import { photoURL } from "../map/pins.ts";
+import { appStoreLink, escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
@@ -31,6 +32,7 @@ const CardEnvelopeSchema = z.object({ ok: z.literal(true), data: SpotCardSchema 
 const cacheSeconds = { page: 300, card: 86_400 } as const;
 
 const spotPagePath = /^\/spots\/([\w-]{1,64})\/?$/;
+const collectionPagePath = /^\/collections\/[\w-]{1,64}(?:\/map)?\/?$/;
 const cardPath = /^\/cards\/spots\/([\w-]{1,64})\/(\d+)-(\d+)\.jpg$/;
 const connectPath = /^\/connect\/([A-Za-z0-9-]{8,16})\/?$/;
 
@@ -54,11 +56,15 @@ function spotPage(card: SpotCard) {
     card: share,
     url: `${site.origin}/spots/${card.id}`,
     noindex: true,
-    body: `${card.city && card.citySlug ? `<p class="back"><a href="/cities/${escapeHTML(card.citySlug)}">← Skate spots in ${escapeHTML(card.city)}</a></p>\n` : ""}<h1>${escapeHTML(card.title)}</h1>
+    spot: { city: card.city, slug: card.citySlug },
+    body: `<article class="spot">
+${card.cover ? `<img class="spot-cover" src="${escapeHTML(photoURL(card.cover.key))}" alt="" width="${card.cover.width}" height="${card.cover.height}">` : ""}
+<div>
+<h1>${escapeHTML(card.title)}</h1>
 <p class="meta">${escapeHTML(meta)}</p>
-<img class="card" src="${cardImagePath(card)}" width="1200" height="630" alt="${escapeHTML(share.alt)}">
-<p class="lede">Open this link on an iPhone with ${site.name} to see where it is</p>
-<p class="soon">Coming to the App Store soon</p>`,
+${appStoreLink}
+</div>
+</article>`,
   });
 }
 
@@ -78,10 +84,20 @@ export function connectPage(rawCode: string) {
   });
 }
 
-async function genericSpotPage(env: WorkerEnv, url: URL, seconds: number, status: 200 | 404) {
-  const page = await env.ASSETS.fetch(new Request(new URL("/spot", url)));
+function appPage(html: string, url: URL, seconds: number, status: 200 | 404, hasCover = false) {
+  const path = escapeHTML(url.pathname.slice(1).replace(/\/$/, ""));
+  const tags = `<meta name="apple-itunes-app" content="app-id=${site.appStoreId}, app-argument=${site.origin}/${path}">
+<script defer src="/open-in-app.js" data-app-url="openskatemap://${path}"></script>`;
+  return new Response(html.replace("</head>", `${tags}\n</head>`), {
+    status,
+    headers: pageHeaders(seconds, { appLink: true, imageOrigins: hasCover ? [site.photos] : [] }),
+  });
+}
+
+async function fallbackPage(env: WorkerEnv, url: URL, asset: "/spot" | "/collection", seconds: number, status: 200 | 404) {
+  const page = await env.ASSETS.fetch(new Request(new URL(asset, url)));
   if (!page.ok) return new Response("This page is unavailable right now", { status: 503, headers: { "Cache-Control": "no-store" } });
-  return new Response(page.body, { status, headers: pageHeaders(seconds) });
+  return appPage(await page.text(), url, seconds, status);
 }
 
 async function respondToSpotPage(env: WorkerEnv, request: Request, url: URL, id: string) {
@@ -90,10 +106,10 @@ async function respondToSpotPage(env: WorkerEnv, request: Request, url: URL, id:
     card = await fetchCard(env, id, request.headers.get("cf-connecting-ip"));
   } catch (error) {
     console.error("Spot card lookup failed", { name: error instanceof Error ? error.name : typeof error });
-    return genericSpotPage(env, url, 0, 200);
+    return fallbackPage(env, url, "/spot", 0, 200);
   }
-  if (!card) return genericSpotPage(env, url, cacheSeconds.page, 404);
-  return new Response(spotPage(card), { headers: pageHeaders(cacheSeconds.page) });
+  if (!card) return fallbackPage(env, url, "/spot", cacheSeconds.page, 404);
+  return appPage(spotPage(card), url, cacheSeconds.page, 200, !!card.cover);
 }
 
 async function respondToCard(env: WorkerEnv, request: Request, url: URL, id: string, version: number, design: number, fetchPhoto: (url: string) => Promise<Response>) {
@@ -174,11 +190,12 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
       return new Response(request.method === "HEAD" ? null : connectPage(connect[1]), { headers: { ...pageHeaders(0), "Cache-Control": "no-store" } });
     }
     const page = spotPagePath.exec(url.pathname);
+    const collection = collectionPagePath.test(url.pathname);
     const image = cardPath.exec(url.pathname);
     const city = cityPagePath.exec(url.pathname);
     const pins = cityPinsPath.exec(url.pathname);
     const cityList = url.pathname === "/cities" || url.pathname === "/cities/" || url.pathname === citySitemapPath;
-    if (!page && !image && !city && !pins && !cityList) return serveStatic(env, request, url);
+    if (!page && !collection && !image && !city && !pins && !cityList) return serveStatic(env, request, url);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
@@ -191,6 +208,7 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
     let response = await cache?.match(key);
     if (!response) {
       if (page?.[1]) response = await respondToSpotPage(env, request, url, page[1]);
+      else if (collection) response = await fallbackPage(env, url, "/collection", cacheSeconds.page, 200);
       else if (image) response = await respondToCard(env, request, url, image[1] ?? "", Number(image[2]), Number(image[3]), fetchPhoto);
       else if (pins) response = await cityPinsResponse(env, pins[1], visitor);
       else if (city?.[1]) response = await cityPageResponse(env, url, city[1], visitor);

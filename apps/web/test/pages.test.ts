@@ -52,6 +52,7 @@ describe("buildPages", () => {
         "index.html",
         "index.md",
         "llms.txt",
+        "open-in-app.js",
         "robots.txt",
         "privacy.html",
         "privacy.md",
@@ -94,7 +95,7 @@ describe("buildPages", () => {
     await rm(directory, { recursive: true });
   });
 
-  test("spot links open in both iOS apps; the Worker owns /spots/*, and the generic page names no spot", async () => {
+  test("spot and collection links open in both iOS apps and fall back to the App Store without scripts", async () => {
     const { directory, read } = await build();
     const association = JSON.parse(await read("apple-app-site-association.json"));
     expect(association.applinks.details[0].appIDs).toEqual([
@@ -118,6 +119,11 @@ describe("buildPages", () => {
       ].join("\n"),
     );
     expect(await read("spot.html")).toContain("<h1>A spot on OpenSkateMap</h1>");
+    for (const name of ["spot.html", "collection.html"]) {
+      const html = await read(name);
+      expect(html).toContain('href="https://apps.apple.com/app/id6822363864">Open in app</a>');
+      expect(html).not.toContain("Coming to the App Store soon");
+    }
     await rm(directory, { recursive: true });
   });
 
@@ -158,6 +164,7 @@ describe("buildPages", () => {
     const headers = await read("_headers");
     expect(headers).toContain("/*.md\n  Content-Type: text/markdown; charset=utf-8");
     expect(headers).toContain("default-src 'none'");
+    expect(headers).not.toContain("script-src");
     expect(headers).toContain("/\n  ! Content-Security-Policy\n  Content-Security-Policy: frame-ancestors 'none'\n");
     expect(headers).not.toContain("unsafe-inline");
     expect(headers).toContain("/collections/*\n  X-Robots-Tag: noindex");

@@ -32,8 +32,6 @@ export const RULES = {
     lapseDays: 90,
     /** The rejections an application card shows admins go back this far. */
     cardRejectionsDays: 90,
-    /** Off until an app that can apply ships; its idempotency key is per person and city, so turning it on still sends it once. */
-    invitePush: false,
   },
   /** The median time to a decision over this window, once there are enough decisions to mean something. */
   typicalReview: { days: 90, minDecisions: 5 },

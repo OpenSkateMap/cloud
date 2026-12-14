@@ -4,8 +4,6 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { CuratorApplicationCardSchema, CuratorApplicationSchema } from "../src/lib/contributor-schemas.ts";
 import { MeSchema } from "../src/lib/me.ts";
 import { lapseCurators } from "../src/services/curators.ts";
-import { curatorInviteNotice } from "../src/services/notifications.ts";
-import { loadSubmissions } from "../src/services/submissions.ts";
 import { call, createRider, e2eUrl, pushRecorder, read } from "./support.ts";
 import { z } from "@hono/zod-openapi";
 
@@ -242,18 +240,31 @@ describe.skipIf(!e2eUrl)("city curator invitations and applications (database)",
   test("the approval that brings someone's spots in a city to ten invites them, once", async () => {
     const climber = await rider("Climber");
     await addSpots(climber, porto, 9);
-    const [tenth] = await addSpots(climber, porto, 1);
-    const [decided] = await loadSubmissions(db, eq(submission.id, tenth!));
-    const notice = await curatorInviteNotice(db, decided!);
-    expect(notice).toMatchObject({
-      audience: { to: [climber.userId] },
-      title: `You've put 10 ${porto.name} spots on the map`,
-      body: "Want to help check what comes in?",
-      destination: { action: { name: "open_contribute" } },
-    });
-    const [eleventh] = await addSpots(climber, porto, 1);
-    const [later] = await loadSubmissions(db, eq(submission.id, eleventh!));
-    expect(await curatorInviteNotice(db, later!)).toBeUndefined();
+    const pushes = pushRecorder();
+    for (const longitude of [porto.longitude, porto.longitude + 0.01]) {
+      const id = crypto.randomUUID();
+      await db.insert(submission).values({
+        id,
+        kind: "new_spot",
+        status: "pending",
+        submittedBy: climber.userId,
+        title: "Harbour Ledge",
+        spotKind: "street",
+        location: { latitude: -49.5, longitude },
+      });
+      const approved = await pushes.call(`/v1/review/${id}/approve`, json("POST", admin, { seenUpdatedAt: await seen(id) }));
+      expect(approved.status).toBe(200);
+      expect(pushes.sent.filter((push) => push.idempotencyKey?.startsWith("curator-invite-"))).toEqual([
+        {
+          idempotencyKey: `curator-invite-${climber.userId}-${porto.id}`,
+          to: [climber.userId],
+          topic: "review-results",
+          title: `You've put 10 ${porto.name} spots on the map`,
+          body: "Want to help check what comes in?",
+          action: { name: "open_contribute" },
+        },
+      ]);
+    }
   });
 
   test("application grants lapse after 90 days without a curator's decision; script grants, admins and active curators stay", async () => {

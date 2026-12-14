@@ -28,7 +28,7 @@ describe("Apple tokens", () => {
   test("a code is exchanged for the refresh token, with this client's secret", async () => {
     const { key } = await testSigningKey();
     const apple = fakeApple(200, { access_token: "a", refresh_token: "r-123", id_token: "i" });
-    expect((await exchangeAuthorizationCode(key, "com.ertembiyik.openskatemap.dev", "code-1", apple.fetcher))._unsafeUnwrap()).toBe("r-123");
+    expect((await exchangeAuthorizationCode(key, "com.ertembiyik.openskatemap.dev", "code-1", apple.fetcher))._unsafeUnwrap().refresh_token).toBe("r-123");
     expect(apple.calls[0]?.url).toBe("https://appleid.apple.com/auth/token");
     const form = Object.fromEntries(apple.calls[0]!.form);
     expect(form).toMatchObject({ client_id: "com.ertembiyik.openskatemap.dev", code: "code-1", grant_type: "authorization_code" });

@@ -176,6 +176,7 @@ describe("buildPages", () => {
     const { directory, read } = await build();
     for (const file of ["llms.txt", "index.md"]) {
       const text = await read(file);
+      expect(text).toContain("https://apps.apple.com/app/id6822363864");
       for (const faq of faqs) expect(text).toContain(`### ${faq.question}\n\n${faq.answer}`);
       expect(text).toContain("[See every city](https://openskatemap.app/cities).");
       expect(text).not.toContain("\u2014");

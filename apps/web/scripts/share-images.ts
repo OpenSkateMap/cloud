@@ -16,7 +16,7 @@ const landingAssets = path.join(root, "landing/assets");
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 // Shared by both: no site header, no motion, every element in its final place.
-const still = `body > header, .nav-links, .tf-small { display: none !important; }
+const still = `body > header, .nav-links, .install-small { display: none !important; }
 .hero-pin { animation: none !important; }
 .reveal { opacity: 1 !important; translate: none !important; }
 .lede .more { display: none; }

@@ -36,12 +36,14 @@ async function start(container: HTMLElement, pinsURL: string) {
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
   showSpots(maplibre, map, pins, {
     dark: () => dark,
-    card: ({ properties }) => {
+    onMarker: (marker, { properties }) => {
       const link = document.createElement("a");
       link.className = "pin-card";
       link.href = `/spots/${encodeURIComponent(properties.id)}`;
-      link.append(cardContent(properties));
-      return link;
+      const { image, title, meta } = cardContent(properties);
+      if (image) link.append(image);
+      link.append(title, meta);
+      marker.setPopup(new maplibre.Popup({ offset: 26, maxWidth: "240px", closeButton: false, focusAfterOpen: false }).setDOMContent(link));
     },
   });
 }

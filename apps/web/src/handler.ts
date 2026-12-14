@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prefersMarkdown } from "./accept.ts";
 import { cardFonts } from "../site/fonts.ts";
-import { glyphs, photoURL } from "../map/pins.ts";
+import { photoURL } from "../map/pins.ts";
 import { appStoreLink, escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
@@ -47,15 +47,6 @@ export const spotDescription = (card: SpotCard) =>
 
 const fetchCard = (env: WorkerEnv, id: string, visitor: string | null) => readAPI(env, `/v1/spots/${encodeURIComponent(id)}/card`, visitor, CardEnvelopeSchema);
 
-function spotHero({ cover, kind }: SpotCard) {
-  if (cover) return `<img class="spot-cover" src="${escapeHTML(photoURL(cover.key))}" alt="">`;
-  const { stroke, fill } = glyphs[kind];
-  return `<span class="pin" data-kind="${kind}" aria-hidden="true"><svg viewBox="0 0 24 24">
-${stroke ? `<path d="${stroke}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>` : ""}
-${fill ? `<path d="${fill}" fill="currentColor" fill-rule="evenodd"/>` : ""}
-</svg></span>`;
-}
-
 function spotPage(card: SpotCard) {
   const share: ShareImage = { url: `${site.origin}${cardImagePath(card)}`, alt: `${card.title}: ${placeLine(card)}. Shared on ${site.name}.` };
   const meta = [kindTitles[card.kind], card.city].filter(Boolean).join(" · ");
@@ -65,14 +56,13 @@ function spotPage(card: SpotCard) {
     card: share,
     url: `${site.origin}/spots/${card.id}`,
     noindex: true,
+    spot: { city: card.city, slug: card.citySlug },
     body: `<article class="spot">
-${spotHero(card)}
+${card.cover ? `<img class="spot-cover" src="${escapeHTML(photoURL(card.cover.key))}" alt="" width="${card.cover.width}" height="${card.cover.height}">` : ""}
+<div>
 <h1>${escapeHTML(card.title)}</h1>
 <p class="meta">${escapeHTML(meta)}</p>
-<p>Get the pin and directions in the app.</p>
-<div class="spot-actions">
 ${appStoreLink}
-${card.city && card.citySlug ? `<a href="/cities/${escapeHTML(card.citySlug)}">More spots in ${escapeHTML(card.city)}</a>` : ""}
 </div>
 </article>`,
   });

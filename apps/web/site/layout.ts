@@ -30,7 +30,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-ZUQIr1nTXOGPkUALjEIq2seyGkmVWdG+ViLAYoZZOc4=", text: `
+export const pageStylesheet = { hash: "sha256-InpUxQZZaylcVWB589FmqVwo8nZbks104BEvKWtkSEU=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -56,15 +56,42 @@ footer a { color: var(--muted); }
 .lede { font-size: 20px; line-height: 1.45; margin: 0 0 8px; max-width: 30ch; }
 .soon { color: var(--muted); margin: 0 0 48px; }
 .meta { color: var(--muted); margin: 0 0 20px; }
-.spot { margin: 12px 0; overflow-wrap: anywhere; }
-.spot-cover { display: block; width: 100%; aspect-ratio: 4/3; max-height: 360px; object-fit: cover; border-radius: 16px; }
-.spot .pin { width: 80px; height: 80px; margin: 56px 0 32px; transform: rotate(-10deg); cursor: default; box-shadow: 0 4px 12px #0002; }
-.spot .pin svg { width: 44px; height: 44px; }
-.spot h1 { font-size: clamp(36px, 8vw, 52px); line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
-.spot .meta { margin-bottom: 24px; }
-.spot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; }
-.spot-actions .button { margin: 0; }
-.spot-actions a { padding-block: 12px; }
+.spot-page { max-width: 640px; display: flex; flex-direction: column; min-height: 100svh; overflow-wrap: anywhere; }
+.spot-page header { display: flex; gap: 18px; justify-content: space-between; align-items: center; padding: 0; }
+.spot-page .wordmark { font-size: 16px; font-weight: 700; letter-spacing: -0.025em; }
+.spot-page header a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
+.spot-page .more { color: var(--muted); font-size: 14px; font-weight: 500; gap: 5px; }
+.spot-page .more svg { flex: none; width: 16px; height: 16px; }
+.spot-page main { padding: 14px 0 0; }
+.spot-page footer { margin-top: auto; border: 0; padding-top: 36px; font-size: 13px; }
+.spot { padding: 32px 0; }
+.spot:has(.spot-cover) { display: grid; align-items: center; grid-template-columns: 1.2fr 1fr; gap: 30px; padding: 0; }
+.spot-cover { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--rule); }
+.spot h1 { margin: 0; font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.spot .meta { margin: 8px 0 26px; font-size: 16px; line-height: 1.3; }
+.spot .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; margin: 0; font-size: 16px; line-height: 1.3; }
+@media (max-width: 595px) {
+  .spot-page header { display: contents; }
+  .spot-page .wordmark { align-self: flex-start; font-size: 15px; }
+  .spot-page main { padding-top: 10px; }
+  .spot-page .more { order: 1; align-self: center; margin-top: 6px; }
+  .spot-page footer { order: 2; }
+  .spot { padding: 10px 0 0; }
+  .spot:has(.spot-cover) { display: block; }
+  .spot-cover { max-width: 390px; margin: 0 auto 18px; }
+  .spot h1 { font-size: clamp(24px, 7.2vw, 30px); }
+  .spot .meta { margin: 5px 0 20px; font-size: 15px; }
+  .spot .button { width: 100%; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .spot-page .more:hover { text-decoration: underline; }
+  .spot .button:hover { opacity: 0.88; }
+}
+.spot .button:active { opacity: 0.72; }
+@media (prefers-reduced-motion: no-preference) {
+  .spot .button { transition: transform 130ms cubic-bezier(.23,1,.32,1), opacity 120ms ease; }
+  .spot .button:active { transform: scale(.97); }
+}
 .code { font: 600 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; margin: 16px 0 24px; }
 .spots { list-style: none; padding: 0; margin: 24px 0 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
 .spots li, .places li { margin: 0; }
@@ -129,7 +156,12 @@ export function layout(options: {
   noindex?: boolean;
   jsonLd?: object;
   map?: boolean;
+  spot?: { city: string | null; slug: string | null | undefined };
 }) {
+  const { spot } = options;
+  const more = spot?.city && spot.slug
+    ? `<a class="more" href="/cities/${escapeHTML(spot.slug)}">More spots in ${escapeHTML(spot.city)}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>`
+    : "";
   const alternate = options.markdownTwin
     ? `<link rel="alternate" type="text/markdown" href="${options.markdownTwin}">`
     : "";
@@ -149,8 +181,8 @@ ${options.map ? '<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script t
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
-<div class="page">
-<header><a class="wordmark" href="/">${site.name}</a></header>
+<div class="page${spot ? " spot-page" : ""}">
+<header><a class="wordmark" href="/">${site.name}</a>${more}</header>
 <main>
 ${options.body}
 </main>
@@ -160,4 +192,3 @@ ${options.body}
 </html>
 `;
 }
-

@@ -1,16 +1,13 @@
 import type { GeoJSONSource, LngLatLike, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { glyphs, type Glyph, type PinFeature, type PinProperties, type Pins } from "./pins.ts";
 
-type Library = Pick<typeof import("maplibre-gl"), "LngLatBounds" | "Marker" | "Popup">;
+type Library = Pick<typeof import("maplibre-gl"), "LngLatBounds" | "Marker">;
 
 export type SpotLayerOptions = {
   readonly dark: () => boolean;
-  readonly card: (spot: PinFeature) => HTMLElement;
-  /** For a short map: each card opens below its pin, and the map moves the pin up to make room for it. */
-  readonly roomForCards?: boolean;
+  readonly onMarker: (marker: Marker, spot: PinFeature) => void;
+  readonly onRemove?: (marker: Marker) => void;
 };
-
-const POPUP_OFFSET = 26;
 
 export const openFreeMapStyle = (dark: boolean) => `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
 
@@ -37,6 +34,7 @@ export function showSpots(maplibre: Library, map: MapLibreMap, pins: Pins, optio
     if (event.dataType === "source" && "sourceId" in event && event.sourceId === "spots") sync();
   });
   map.on("moveend", sync);
+  map.on("idle", sync);
 }
 
 function addLayers(map: MapLibreMap, pins: Pins, dark: boolean) {
@@ -77,23 +75,15 @@ function syncMarkers(maplibre: Library, map: MapLibreMap, pins: Pins, options: S
       const { properties } = spot;
       shown.add(id);
       if (markers.has(id)) continue;
-      const popup = new maplibre.Popup({
-        offset: POPUP_OFFSET,
-        closeButton: false,
-        focusAfterOpen: false,
-        ...(options.roomForCards && { anchor: "top" as const, maxWidth: "none" }),
-      }).setDOMContent(options.card(spot));
-      if (options.roomForCards) {
-        popup.on("open", () => {
-          const height = popup.getElement().offsetHeight + POPUP_OFFSET;
-          map.easeTo({ center: popup.getLngLat(), offset: [0, -height / 2] });
-        });
-      }
-      const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(spot.geometry.coordinates).setPopup(popup).addTo(map);
+      const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(spot.geometry.coordinates).addTo(map);
+      options.onMarker(marker, spot);
       markers.set(id, marker);
     }
+    // During a theme change the replacement source briefly has no tiles.
+    if (!map.getSource("spots") || !map.isSourceLoaded("spots")) return;
     for (const [id, marker] of markers) {
       if (shown.has(id)) continue;
+      options.onRemove?.(marker);
       marker.remove();
       markers.delete(id);
     }
@@ -145,17 +135,16 @@ export function glyph({ stroke, fill }: Glyph) {
 }
 
 export function cardContent(properties: PinProperties) {
-  const content = document.createDocumentFragment();
+  let image: HTMLImageElement | undefined;
   if (typeof properties.photo === "string") {
-    const image = document.createElement("img");
+    image = document.createElement("img");
     image.src = properties.photo;
     image.alt = "";
-    content.append(image);
+    image.addEventListener("error", () => image?.remove());
   }
   const title = document.createElement("b");
   title.textContent = properties.title;
   const meta = document.createElement("span");
   meta.textContent = properties.meta;
-  content.append(title, meta);
-  return content;
+  return { image, title, meta };
 }

@@ -1,10 +1,11 @@
 // The agents' spot map: an MCP App view that draws search_spots' answer, inlined whole into one HTML resource.
 import { App, applyDocumentTheme, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
-import { LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
+import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import { z } from "zod";
 import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
 import { site } from "../site/site.ts";
-import { photoURL, pinURL, type PinFeature, type Pins } from "./pins.ts";
+import { panForSelection } from "./selection.ts";
+import { glyphs, photoURL, pinURL, type PinFeature, type Pins } from "./pins.ts";
 import { cardContent, glyph, openFreeMapStyle, pinsBounds, showSpots } from "./spot-layer.ts";
 
 declare const MAPLIBRE_WORKER: string;
@@ -89,7 +90,7 @@ function draw(spots: Spots, into: HTMLElement, emptyNote: HTMLElement) {
     return;
   }
   const pins = pinsOf(spots);
-  const library = { LngLatBounds, Marker, Popup };
+  const library = { LngLatBounds, Marker };
   into.hidden = false;
   map = new MapLibreMap({
     container: into,
@@ -97,8 +98,9 @@ function draw(spots: Spots, into: HTMLElement, emptyNote: HTMLElement) {
     bounds: pinsBounds(library, pins),
     fitBoundsOptions: { padding: 48, maxZoom: 15 },
     cooperativeGestures: true,
-    attributionControl: { compact: true },
+    attributionControl: false,
   });
+  map.addControl(new AttributionControl({ compact: true }), "top-left");
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
   // MapLibre opens the compact attribution until the first drag; in a short chat map it covers the pins.
   map.once("load", () => {
@@ -106,17 +108,68 @@ function draw(spots: Spots, into: HTMLElement, emptyNote: HTMLElement) {
     attribution?.classList.remove("maplibregl-compact-show");
     attribution?.removeAttribute("open");
   });
-  showSpots(library, map, pins, {
-    dark: () => isDark,
-    roomForCards: true,
-    card: spotCard,
-  });
+  showSpots(library, map, pins, { dark: () => isDark, ...selection(map) });
 }
 
-function action(label: string, icon: SVGElement, url: string) {
+function selection(map: MapLibreMap) {
+  const card = document.createElement("div");
+  card.className = "spot-card";
+  card.inert = true;
+  map.getContainer().after(card);
+  let selected: HTMLElement | undefined;
+
+  function dismiss() {
+    selected?.setAttribute("aria-pressed", "false");
+    selected = undefined;
+    card.inert = true;
+  }
+
+  function reveal() {
+    if (!selected) return;
+    const pin = selected.getBoundingClientRect();
+    const panel = card.getBoundingClientRect();
+    const bounds = map.getContainer().getBoundingClientRect();
+    const [dx, dy] = panForSelection(pin, panel, bounds);
+    if (dx || dy) map.panBy([dx, dy], { duration: 240 });
+  }
+
+  map.on("click", dismiss);
+  map.on("resize", reveal);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !selected) return;
+    selected.focus({ preventScroll: true });
+    dismiss();
+  });
+
+  return {
+    onMarker(marker: Marker, spot: PinFeature) {
+      const pin = marker.getElement();
+      pin.setAttribute("aria-pressed", "false");
+      pin.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (selected === pin) {
+          dismiss();
+          return;
+        }
+        selected?.setAttribute("aria-pressed", "false");
+        selected = pin;
+        pin.setAttribute("aria-pressed", "true");
+        card.replaceChildren(...spotActions(spot));
+        card.inert = false;
+        reveal();
+        if (event.detail === 0) card.querySelector("button")?.focus({ preventScroll: true });
+      });
+    },
+    onRemove(marker: Marker) {
+      if (selected === marker.getElement()) dismiss();
+    },
+  };
+}
+
+function action(name: string, url: string) {
   const button = document.createElement("button");
   button.type = "button";
-  button.append(icon, label);
+  button.className = name;
   button.addEventListener("click", async () => {
     try {
       const { isError } = await app.openLink({ url });
@@ -128,19 +181,27 @@ function action(label: string, icon: SVGElement, url: string) {
   return button;
 }
 
-function spotCard({ properties, geometry }: PinFeature) {
+function spotActions({ properties, geometry }: PinFeature) {
   const [longitude, latitude] = geometry.coordinates;
   const turn = glyph({ fill: "M10.6 1.6a2 2 0 0 1 2.8 0l9 9a2 2 0 0 1 0 2.8l-9 9a2 2 0 0 1-2.8 0l-9-9a2 2 0 0 1 0-2.8zM8 16h2v-4h4v3l4-4-4-4v3h-4a2 2 0 0 0-2 2z" });
-  const directions = action("Directions", turn, `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`);
+  const directions = action("directions", `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`);
+  directions.append(turn, "Directions");
   directions.setAttribute("aria-label", "Directions in Google Maps");
-  const pin = glyph({ fill: "M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Zm0-10a3 3 0 1 0 0-6 3 3 0 1 0 0 6Z" });
-  const actions = document.createElement("div");
-  actions.className = "actions";
-  actions.append(directions, action("View spot", pin, `${site.origin}/spots/${encodeURIComponent(properties.id)}`));
-  const card = document.createElement("div");
-  card.className = "spot-card";
-  card.append(cardContent(properties), actions);
-  return card;
+
+  const subject = action("subject", `${site.origin}/spots/${encodeURIComponent(properties.id)}`);
+  const tile = document.createElement("span");
+  tile.className = "tile";
+  tile.append(glyph(glyphs[properties.kind]));
+  const { image, title, meta } = cardContent(properties);
+  if (image) tile.append(image);
+  const label = document.createElement("span");
+  label.className = "label";
+  const name = document.createElement("span");
+  name.className = "name";
+  name.append(title, glyph({ stroke: "M8 4l8 8-8 8" }));
+  label.append(name, meta);
+  subject.append(tile, label);
+  return [subject, directions];
 }
 
 app.onhostcontextchanged = () => applyTheme(app.getHostContext());

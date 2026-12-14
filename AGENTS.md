@@ -36,7 +36,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 - **City pages** (`/cities`, `/cities/<slug>`, `src/cities.ts`, `src/city-routes.ts`): the indexable surface. The Worker reads
   `GET /v1/city-guides[/{slug}]` (public; each published public spot's name, kind, cover and obstacles, nothing else,
   `CityGuideSpotSchema` strict, `e2e/city-guides.test.ts`) and renders photos from `images.openskatemap.app` at the
-  app's 2x card width (720), so no new variants count against the cap; only these pages add that host to `img-src`.
+  app's 2x card width (720), so no new variants count against the cap. City pages and shared spots with covers allow that host in `img-src`.
   `/sitemap-cities.xml` lists them, and the landing's `sitemap-index.xml` names it (`customSitemaps`). Cached 5 minutes.
   Their map (`map/city-map.ts`, built by `buildPages` into `/maps/` beside MapLibre's module, worker and stylesheet from npm)
   draws `/cities[/<slug>]/pins.json` (from `GET /v1/spot-pins` or the city's guide: name, kind, cover and point, as the
@@ -329,8 +329,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   unique index keeps one waiting per person and city). Admins list them (`GET /v1/review/curator-applications`) and approve
   (grants the city with `granted_via = 'application'`, makes a plain account an editor, pushes "You're a <City> curator") or
   decline (unannounced). The approval that brings someone's spots in a city to exactly 10 pushes the invitation
-  (`curatorInviteNotice`) once `RULES.curators.invitePush` is on: it's held until an app that can apply ships, and its
-  idempotency key (person and city) keeps it to one send after. The housekeeping cron takes back application grants older than 90 days from editors who decided
+  (`curatorInviteNotice`). The idempotency key limits delivery to one invitation per person and city. The housekeeping cron takes back application grants older than 90 days from editors who decided
   nothing as a curator in 90 days (`lapseCurators`; `decisionOnOthers` is the one rule for "a decision", shared with the
   streak, narrowed to events `as` curator, so deciding changes to your own spots doesn't keep a city), and makes them `user`
   again once no city is left, one account per transaction; `grant-editor` grants (`script`, written over an application
@@ -560,14 +559,15 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `SameSite=None` on https because Apple answers with a cross-site `form_post`) and redirects; the nonce and PKCE verifier
   are HMACs of the state, so nothing is stored. The callbacks (`/oauth/connect/callback/{apple,google}`) spend the cookie
   and accept only its own provider and state. Google's code is traded on the back channel with the web client's secret,
-  PKCE and the nonce checked; Apple's ID token comes in the post (hybrid flow), its signature, audience (the Services ID,
-  added to Apple's audiences) and nonce checked. Email posts to `/oauth/connect/email` and `…/verify` (the codes of
+  PKCE and the nonce checked. Apple posts a single-use code. The server exchanges it with the Services ID, signed
+  client secret and matching return URL, then verifies the ID token's signature, Services ID audience and nonce. Email posts to `/oauth/connect/email` and `…/verify` (the codes of
   `/v1/auth/email`; `AUTH_LIMITER` per address, `OUTREACH_LIMITER` per email). A banned account gets no consent form;
-  signing in cancels a scheduled Apple deletion as the app does. Each provider is off until its secrets are set:
+  signing in cancels a scheduled Apple deletion as the app does. Apple needs the signing key and
   `APPLE_WEB_SERVICES_ID` (Services ID com.ertembiyik.openskatemap.web under the App ID, return URL
-  `https://api.openskatemap.app/oauth/connect/callback/apple`) and `GOOGLE_WEB_CLIENT_ID` + `GOOGLE_WEB_CLIENT_SECRET` (a web
-  OAuth client with `https://api.openskatemap.app/oauth/connect/callback/google` as its redirect URI). A web Apple sign-in
-  keeps no Apple refresh token (`apple_token`), so deleting an account made on the web can't revoke it at Apple.
+  `https://api.openskatemap.app/oauth/connect/callback/apple`). Google needs `GOOGLE_WEB_CLIENT_ID` + `GOOGLE_WEB_CLIENT_SECRET` (a web
+  OAuth client with `https://api.openskatemap.app/oauth/connect/callback/google` as its redirect URI). The web flow stores the refresh token
+  from the same exchange encrypted in `apple_token` for revocation on unlink or account deletion. Existing accounts
+  without a token acquire one on their next Apple sign-in.
 - **Consent in the browser**: every page sign-in, the reviewer's included, ends on one consent form (the agent, its host and
   what it gets); Allow posts to `/oauth/connect/consent` with an HMAC grant for that code and account (5 minutes,
   `src/auth/connect-grants.ts`) and the code's cookie, decides the code as the phone would, and the connect script finishes it.

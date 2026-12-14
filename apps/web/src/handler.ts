@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { prefersMarkdown } from "./accept.ts";
 import { cardFonts } from "../site/fonts.ts";
-import { escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
+import { glyphs, photoURL } from "../map/pins.ts";
+import { appStoreLink, escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
@@ -45,6 +46,15 @@ export const spotDescription = (card: SpotCard) =>
 
 const fetchCard = (env: WorkerEnv, id: string, visitor: string | null) => readAPI(env, `/v1/spots/${encodeURIComponent(id)}/card`, visitor, CardEnvelopeSchema);
 
+function spotHero({ cover, kind }: SpotCard) {
+  if (cover) return `<img class="spot-cover" src="${escapeHTML(photoURL(cover.key))}" alt="">`;
+  const { stroke, fill } = glyphs[kind];
+  return `<span class="pin" data-kind="${kind}" aria-hidden="true"><svg viewBox="0 0 24 24">
+${stroke ? `<path d="${stroke}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+${fill ? `<path d="${fill}" fill="currentColor" fill-rule="evenodd"/>` : ""}
+</svg></span>`;
+}
+
 function spotPage(card: SpotCard) {
   const share: ShareImage = { url: `${site.origin}${cardImagePath(card)}`, alt: `${card.title}: ${placeLine(card)}. Shared on ${site.name}.` };
   const meta = [kindTitles[card.kind], card.city].filter(Boolean).join(" · ");
@@ -54,11 +64,16 @@ function spotPage(card: SpotCard) {
     card: share,
     url: `${site.origin}/spots/${card.id}`,
     noindex: true,
-    body: `${card.city && card.citySlug ? `<p class="back"><a href="/cities/${escapeHTML(card.citySlug)}">← Skate spots in ${escapeHTML(card.city)}</a></p>\n` : ""}<h1>${escapeHTML(card.title)}</h1>
+    body: `<article class="spot">
+${spotHero(card)}
+<h1>${escapeHTML(card.title)}</h1>
 <p class="meta">${escapeHTML(meta)}</p>
-<img class="card" src="${cardImagePath(card)}" width="1200" height="630" alt="${escapeHTML(share.alt)}">
-<p class="lede">Open this link on an iPhone with ${site.name} to see where it is</p>
-<p class="soon">Coming to the App Store soon</p>`,
+<p>Get the pin and directions in the app.</p>
+<div class="spot-actions">
+${appStoreLink}
+${card.city && card.citySlug ? `<a href="/cities/${escapeHTML(card.citySlug)}">More spots in ${escapeHTML(card.city)}</a>` : ""}
+</div>
+</article>`,
   });
 }
 
@@ -93,7 +108,7 @@ async function respondToSpotPage(env: WorkerEnv, request: Request, url: URL, id:
     return genericSpotPage(env, url, 0, 200);
   }
   if (!card) return genericSpotPage(env, url, cacheSeconds.page, 404);
-  return new Response(spotPage(card), { headers: pageHeaders(cacheSeconds.page) });
+  return new Response(spotPage(card), { headers: pageHeaders(cacheSeconds.page, { imageOrigins: card.cover ? [site.photos] : [] }) });
 }
 
 async function respondToCard(env: WorkerEnv, request: Request, url: URL, id: string, version: number, design: number, fetchPhoto: (url: string) => Promise<Response>) {

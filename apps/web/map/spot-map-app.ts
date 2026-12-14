@@ -133,10 +133,10 @@ function spotCard({ properties, geometry }: PinFeature) {
   const turn = glyph({ fill: "M10.6 1.6a2 2 0 0 1 2.8 0l9 9a2 2 0 0 1 0 2.8l-9 9a2 2 0 0 1-2.8 0l-9-9a2 2 0 0 1 0-2.8zM8 16h2v-4h4v3l4-4-4-4v3h-4a2 2 0 0 0-2 2z" });
   const directions = action("Directions", turn, `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`);
   directions.setAttribute("aria-label", "Directions in Google Maps");
-  const arrow = glyph({ stroke: "M6 18 18 6M7 6h11v11" });
+  const pin = glyph({ fill: "M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Zm0-10a3 3 0 1 0 0-6 3 3 0 1 0 0 6Z" });
   const actions = document.createElement("div");
   actions.className = "actions";
-  actions.append(directions, action("Open in OpenSkateMap", arrow, `${site.origin}/spots/${encodeURIComponent(properties.id)}`));
+  actions.append(directions, action("View spot", pin, `${site.origin}/spots/${encodeURIComponent(properties.id)}`));
   const card = document.createElement("div");
   card.className = "spot-card";
   card.append(cardContent(properties), actions);

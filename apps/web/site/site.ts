@@ -5,6 +5,7 @@ export const site = {
   photos: "https://images.openskatemap.app",
   api: "https://api.openskatemap.app",
   github: "https://github.com/OpenSkateMap",
+  appStore: "https://apps.apple.com/app/id6822363864",
   testFlight: "https://testflight.apple.com/join/3pFyeYVS",
   appIDs: ["MD55Y22MQS.com.ertembiyik.openskatemap", "MD55Y22MQS.com.ertembiyik.openskatemap.dev"],
 } as const;

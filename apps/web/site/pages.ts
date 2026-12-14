@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.ts";
 import { cardFonts } from "./fonts.ts";
-import { landingPolicy, layout, mapWorkerPolicy, securityHeaders, shareTags } from "./layout.ts";
+import { appStoreLink, landingPolicy, layout, mapWorkerPolicy, securityHeaders, shareTags } from "./layout.ts";
 import { documents } from "./documents.ts";
 import { faqs, home as homeCopy } from "./home.ts";
 import { contactText, site } from "./site.ts";
@@ -107,7 +107,7 @@ ${faqs.map((faq) => `### ${faq.question}\n\n${faq.answer}${faq.link ? ` [${faq.l
       noindex: true,
       body: `<h1>A spot on ${site.name}</h1>
 <p class="lede">Spots are shared with skaters signed in to ${site.name}. Open this link on an iPhone with the app to see it.</p>
-<p class="soon">Coming to the App Store soon</p>`,
+<p>${appStoreLink}</p>`,
     }),
     "collection.html": layout({
       title: `A collection on ${site.name}`,
@@ -116,7 +116,7 @@ ${faqs.map((faq) => `### ${faq.question}\n\n${faq.answer}${faq.link ? ` [${faq.l
       noindex: true,
       body: `<h1>A collection on ${site.name}</h1>
 <p class="lede">Collections are shared with skaters signed in to ${site.name}. Open this link on an iPhone with the app to see it.</p>
-<p class="soon">Coming to the App Store soon</p>`,
+<p>${appStoreLink}</p>`,
     }),
     "apple-app-site-association.json": `${JSON.stringify(
       {

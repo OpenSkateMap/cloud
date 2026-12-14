@@ -118,6 +118,11 @@ describe("buildPages", () => {
       ].join("\n"),
     );
     expect(await read("spot.html")).toContain("<h1>A spot on OpenSkateMap</h1>");
+    for (const name of ["spot.html", "collection.html"]) {
+      const html = await read(name);
+      expect(html).toContain('href="https://apps.apple.com/app/id6822363864"');
+      expect(html).not.toContain("Coming to the App Store soon");
+    }
     await rm(directory, { recursive: true });
   });
 

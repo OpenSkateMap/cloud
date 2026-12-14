@@ -154,7 +154,7 @@ describe("the site's Worker", () => {
     expect(home.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
   });
 
-  test("a known spot's page names it, its kind and city, and shares its own card, nothing else", async () => {
+  test("a spot page shows the cover and reserves the share card for previews", async () => {
     const { env, apiCalls } = fakes({ [card.id]: card });
     const response = await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`, visitor), env, context());
     const html = await response.text();
@@ -168,11 +168,28 @@ describe("the site's Worker", () => {
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).toContain("<h1>Southbank Undercroft</h1>");
-    expect(html).not.toContain("photos/cover.jpg");
+    const body = html.slice(html.indexOf("<body>"));
+    expect(body).toContain("Plaza · London");
+    expect(body).toContain('src="https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg"');
+    expect(body).not.toContain("/cards/spots/");
+    expect(body).toContain('href="https://apps.apple.com/app/id6822363864"');
     expect(response.headers.get("cache-control")).toBe("public, max-age=300");
-    expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data:");
+    const policy = response.headers.get("content-security-policy");
+    expect(policy).toContain("img-src 'self' data: https://images.openskatemap.app;");
+    expect(policy).not.toContain("script-src");
+    expect(policy).not.toContain("unsafe-inline");
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
     expect(apiCalls[0]?.headers.get("cf-connecting-ip")).toBe("203.0.113.7");
+  });
+
+  test("a spot without a cover uses its kind mark and keeps the default image policy", async () => {
+    const { env } = fakes({ [card.id]: { ...card, cover: null } });
+    const response = await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`), env, context());
+    const html = await response.text();
+    expect(html).toContain('<span class="pin" data-kind="plaza"');
+    expect(html).not.toContain("<img");
+    expect(html).toContain(`<meta property="og:image" content="https://openskatemap.app/cards/spots/${card.id}/42-2.jpg">`);
+    expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data:;");
   });
 
   test("a name is escaped wherever it lands", async () => {
@@ -196,7 +213,7 @@ describe("the site's Worker", () => {
   test("a spot page links to its city's page when the API names the city's slug", async () => {
     const { env } = fakes({ [card.id]: { ...card, citySlug: "london" }, bare: { ...card, id: "bare", city: null, citySlug: null } });
     const html = await (await createHandler()(new Request(`https://openskatemap.app/spots/${card.id}`), env, context())).text();
-    expect(html).toContain('<p class="back"><a href="/cities/london">← Skate spots in London</a></p>');
+    expect(html).toContain('<a href="/cities/london">More spots in London</a>');
     const bare = await (await createHandler()(new Request("https://openskatemap.app/spots/bare"), env, context())).text();
     expect(bare).not.toContain("/cities/");
     expect(bare).toContain('content="Southbank Undercroft, a plaza skate spot. See photos');

@@ -1,5 +1,5 @@
 import type { GeoJSONSource, LngLatLike, Map as MapLibreMap, Marker } from "maplibre-gl";
-import type { PinFeature, PinProperties, Pins } from "./pins.ts";
+import { glyphs, type Glyph, type PinFeature, type PinProperties, type Pins } from "./pins.ts";
 
 type Library = Pick<typeof import("maplibre-gl"), "LngLatBounds" | "Marker" | "Popup">;
 
@@ -119,14 +119,6 @@ function pin(properties: PinProperties) {
   }
   return button;
 }
-
-type Glyph = { stroke?: string; fill?: string };
-const glyphs: Record<PinProperties["kind"], Glyph> = {
-  street: { stroke: "M7 3 5 21M17 3l2 18M12 4v3M12 10.5v3M12 17v3" },
-  park: { stroke: "M3 10.5c1 1.6 2.2 2.2 3.6 2.2h10.8c1.4 0 2.6-.6 3.6-2.2", fill: "M5.4 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0ZM14.8 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0Z" },
-  diy: { stroke: "M13 11 5 19", fill: "M9.5 7.5 14 3l7 7-2.2 2.2-2.6-1.4-2.5 2.5z" },
-  plaza: { fill: "M12 3.5 21 8.5H3zM5 10.5h3v7H5zM10.5 10.5h3v7h-3zM16 10.5h3v7h-3zM3 19h18v2H3z" },
-};
 
 export function glyph({ stroke, fill }: Glyph) {
   const namespace = "http://www.w3.org/2000/svg";

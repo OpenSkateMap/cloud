@@ -23,16 +23,16 @@ ${darkPinStyles('[data-theme="dark"] ')}
 .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--paper); }
 .maplibregl-popup-content { background: var(--paper); border-radius: 22px; padding: 12px; box-shadow: 0 3px 8px #0002, 0 12px 32px #0003; }
 .spot-card { display: flex; flex-direction: column; width: min(288px, 100vw - 48px); max-height: 264px; color: var(--ink); font: 14px/18px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-.spot-card img { width: 100%; height: 132px; min-height: 0; object-fit: cover; border-radius: 13px; margin-bottom: 10px; background: var(--tile); }
+.spot-card img { width: 100%; height: 96px; min-height: 0; object-fit: cover; border-radius: 13px; margin-bottom: 10px; background: var(--tile); }
 .spot-card b, .spot-card span { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin-inline: 3px; }
 .spot-card b { font-size: 21px; line-height: 24px; letter-spacing: -0.03em; }
 .spot-card span { color: var(--note); margin-top: 3px; }
-.actions { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; margin-top: 12px; }
-.actions button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 62px; border: 0; border-radius: 13px; padding: 4px; background: var(--tile); color: var(--ink); cursor: pointer; font: 600 13px/15px system-ui, sans-serif; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border: 0; border-radius: 13px; padding: 4px; background: var(--tile); color: var(--ink); cursor: pointer; font: 600 14px/18px system-ui, sans-serif; }
 .actions button:first-child { position: relative; z-index: 1; background: var(--ink); color: var(--paper); }
 /* The cover and title still open the spot, with Directions above the extended tap target. */
 .actions button:last-child::after { content: ""; position: absolute; inset: 0; border-radius: 22px; }
-.actions svg { width: 22px; height: 22px; }
+.actions svg { width: 20px; height: 20px; }
 .actions button:active { opacity: 0.7; }
 @media (hover: hover) { .actions button:hover { box-shadow: inset 0 0 0 40px #80808026; } }`;
 

@@ -34,7 +34,7 @@ export function securityHeaders(options: { imageOrigins?: readonly string[]; map
 export const landingPolicy = "frame-ancestors 'none'";
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-0I0fe1R4XiDe1Z3ICkP8go36h/sas0m7OxYLKjS9Y50=", text: `
+export const pageStylesheet = { hash: "sha256-ZUQIr1nTXOGPkUALjEIq2seyGkmVWdG+ViLAYoZZOc4=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #6b6b6b; --rule: #e6e6e6; --link: #111; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0b; --fg: #f2f2f2; --muted: #9a9a9a; --rule: #262626; --link: #fff; } }
 * { box-sizing: border-box; }
@@ -60,7 +60,15 @@ footer a { color: var(--muted); }
 .lede { font-size: 20px; line-height: 1.45; margin: 0 0 8px; max-width: 30ch; }
 .soon { color: var(--muted); margin: 0 0 48px; }
 .meta { color: var(--muted); margin: 0 0 20px; }
-.card { display: block; width: 100%; height: auto; border-radius: 16px; margin: 0 0 24px; }
+.spot { margin: 12px 0; overflow-wrap: anywhere; }
+.spot-cover { display: block; width: 100%; aspect-ratio: 4/3; max-height: 360px; object-fit: cover; border-radius: 16px; }
+.spot .pin { width: 80px; height: 80px; margin: 56px 0 32px; transform: rotate(-10deg); cursor: default; box-shadow: 0 4px 12px #0002; }
+.spot .pin svg { width: 44px; height: 44px; }
+.spot h1 { font-size: clamp(36px, 8vw, 52px); line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
+.spot .meta { margin-bottom: 24px; }
+.spot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; }
+.spot-actions .button { margin: 0; }
+.spot-actions a { padding-block: 12px; }
 .code { font: 600 28px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; margin: 16px 0 24px; }
 .spots { list-style: none; padding: 0; margin: 24px 0 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
 .spots li, .places li { margin: 0; }
@@ -87,6 +95,8 @@ ${darkPinStyles("  ")}
 ${pinCardStyles}
 .button { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; text-decoration: none; margin: 0 0 16px; }
 ` };
+
+export const appStoreLink = `<a class="button" href="${site.appStore}">View on the App Store</a>`;
 
 export const escapeHTML = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");

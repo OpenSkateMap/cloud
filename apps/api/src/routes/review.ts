@@ -8,7 +8,6 @@ import { IdSchema } from "../lib/spot-schemas.ts";
 import { RejectReasonSchema, ReviewNoteSchema, ReviewQueueSchema, SpotEditsSchema, SubmissionSchema } from "../lib/submission-schemas.ts";
 import { limitWrites } from "../middleware/rate-limit.ts";
 import { findCityAfter } from "../services/city-places.ts";
-import { RULES } from "../lib/contribution-rules.ts";
 import { CuratorApplicationCardSchema, CuratorApplicationSchema } from "../lib/contributor-schemas.ts";
 import { requireRole } from "../middleware/require-role.ts";
 import { decideApplication, pendingApplications } from "../services/curators.ts";
@@ -209,7 +208,7 @@ export const review = createRouter()
     trackDecision(c, decided.value.kind === "edit_spot" ? "edit" : "spot", "approved", decided.value);
     findCityAfter(c, decided.value);
     await notifyAfter(c, (db) => reviewResultNotice(db, decided.value));
-    if (RULES.curators.invitePush) await notifyAfter(c, (db) => curatorInviteNotice(db, decided.value));
+    await notifyAfter(c, (db) => curatorInviteNotice(db, decided.value));
     return c.json(success(decided.value), 200);
   })
   .openapi(rejectRoute, async (c) => {

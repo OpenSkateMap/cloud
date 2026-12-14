@@ -9,7 +9,12 @@ export type SpotLayerOptions = {
   readonly spotURL: (id: string) => string;
   /** Opens the spot instead of following the card's link, where the page can't navigate itself. */
   readonly open?: (url: string) => void;
+  /** For a short map: each card opens below its pin, and the map moves the pin up to make room for it. */
+  readonly roomForCards?: boolean;
 };
+
+// The pin's 44 px and the card's offset, so the pin stays whole above its card.
+const PIN_ROOM = 72;
 
 export const openFreeMapStyle = (dark: boolean) => `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
 
@@ -72,7 +77,12 @@ function syncMarkers(maplibre: Library, map: MapLibreMap, options: SpotLayerOpti
       const properties = feature.properties as PinProperties;
       shown.add(properties.id);
       if (markers.has(properties.id)) continue;
-      const popup = new maplibre.Popup({ offset: 26, closeButton: false, maxWidth: "240px" }).setDOMContent(card(properties, options));
+      const popup = new maplibre.Popup({ offset: 26, closeButton: false, maxWidth: "240px", ...(options.roomForCards && { anchor: "top" as const }) }).setDOMContent(
+        card(properties, options),
+      );
+      if (options.roomForCards) {
+        popup.on("open", () => map.easeTo({ center: popup.getLngLat(), offset: [0, PIN_ROOM - map.getContainer().clientHeight / 2] }));
+      }
       const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(feature.geometry.coordinates as LngLatLike).setPopup(popup).addTo(map);
       markers.set(properties.id, marker);
     }

@@ -88,6 +88,7 @@ function draw(spots: Spots, into: HTMLElement, emptyNote: HTMLElement) {
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
   showSpots(library, map, pins, {
     dark: () => isDark,
+    roomForCards: true,
     spotURL: (id) => `${site.origin}/spots/${encodeURIComponent(id)}`,
     open: (url) => {
       app.openLink({ url }).catch((error: unknown) => console.error("The host didn't open the spot", error));

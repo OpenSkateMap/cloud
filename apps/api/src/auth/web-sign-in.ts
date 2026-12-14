@@ -7,7 +7,7 @@ import { CONNECT_PAGE_PATH } from "./oauth.ts";
 
 export const WEB_SIGN_IN_PATH = `${CONNECT_PAGE_PATH}/sign-in`;
 export const webCallbackPath = (provider: WebProvider) => `${CONNECT_PAGE_PATH}/callback/${provider}`;
-const callbackUrl = (settings: AuthSettings, provider: WebProvider) => `${settings.apiOrigin}${webCallbackPath(provider)}`;
+export const callbackUrl = (settings: AuthSettings, provider: WebProvider) => `${settings.apiOrigin}${webCallbackPath(provider)}`;
 
 export const webProviders = (settings: AuthSettings) => ({ apple: settings.appleServicesId !== undefined, google: settings.googleWebClient !== undefined });
 
@@ -25,7 +25,7 @@ export async function webAuthorizationUrl(settings: AuthSettings, flow: WebSignI
       state: flow.state,
       nonce,
       scopes: ["name", "email"],
-      responseType: "code id_token",
+      responseType: "code",
       responseMode: "form_post",
     });
   }

@@ -3,7 +3,7 @@ import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { eq, like } from "drizzle-orm";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createApp } from "../src/app.ts";
-import { bindings, executionContext } from "../test/support.ts";
+import { bindings, executionContext, testSigningKey } from "../test/support.ts";
 import { pkce } from "./mcp-support.ts";
 import { createRider, e2eUrl } from "./support.ts";
 
@@ -20,6 +20,7 @@ const formHeaders = (cookie: string, from = "http://localhost") => ({ "content-t
 
 const google = await generateKeyPair("RS256");
 const apple = await generateKeyPair("RS256");
+const { key } = await testSigningKey();
 const googleJwk = { ...(await exportJWK(google.publicKey)), kid: "e2e-google", alg: "RS256", use: "sig" };
 const appleJwk = { ...(await exportJWK(apple.publicKey)), kid: "e2e-apple", alg: "RS256", use: "sig" };
 
@@ -41,11 +42,17 @@ describe.skipIf(!e2eUrl)("signing in on the connect page with Apple, Google or a
   /** What Google's token endpoint answers next. */
   let googleAnswer: () => Promise<Response> = async () => new Response(null, { status: 400 });
   const googleExchanges: URLSearchParams[] = [];
+  const appleExchanges: URLSearchParams[] = [];
+  const revocations: URLSearchParams[] = [];
+  let exchangedIdentity: string | undefined;
 
   const env = (extra: Record<string, unknown> = {}) =>
     bindings({
       HYPERDRIVE: { connectionString: e2eUrl },
       APPLE_WEB_SERVICES_ID: SERVICES_ID,
+      APPLE_TEAM_ID: key.teamId,
+      APPLE_SIGN_IN_KEY_ID: key.keyId,
+      APPLE_SIGN_IN_KEY: key.privateKey,
       GOOGLE_CLIENT_IDS: GOOGLE_IOS,
       GOOGLE_WEB_CLIENT_ID: GOOGLE_WEB,
       GOOGLE_WEB_CLIENT_SECRET: "e2e-google-secret",
@@ -141,6 +148,14 @@ describe.skipIf(!e2eUrl)("signing in on the connect page with Apple, Google or a
       }
       if (url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [googleJwk] });
       if (url === "https://appleid.apple.com/auth/keys") return Response.json({ keys: [appleJwk] });
+      if (url === "https://appleid.apple.com/auth/token") {
+        appleExchanges.push(new URLSearchParams(String(init?.body)));
+        return exchangedIdentity ? Response.json({ id_token: exchangedIdentity, refresh_token: "apple-web-refresh" }) : new Response(null, { status: 400 });
+      }
+      if (url === "https://appleid.apple.com/auth/revoke") {
+        revocations.push(new URLSearchParams(String(init?.body)));
+        return new Response(null, { status: 200 });
+      }
       if (url === "https://oauth2.googleapis.com/token") {
         googleExchanges.push(new URLSearchParams(String(init?.body ?? "")));
         return googleAnswer();
@@ -168,6 +183,8 @@ describe.skipIf(!e2eUrl)("signing in on the connect page with Apple, Google or a
     expect(policy).toContain("script-src 'self'");
     expect(policy).not.toContain("unsafe-inline");
     expect(page.text).not.toMatch(/<script>|\sstyle=/);
+    const noSigningKey = await openConnectPage({ APPLE_SIGN_IN_KEY: undefined });
+    expect(noSigningKey.page.text).not.toContain("/oauth/connect/sign-in/apple");
     const off = await openConnectPage({ APPLE_WEB_SERVICES_ID: undefined, GOOGLE_WEB_CLIENT_SECRET: undefined });
     expect(off.page.text).not.toContain("/oauth/connect/sign-in/");
     expect(off.page.text).toContain('action="/oauth/connect/email"');
@@ -248,32 +265,45 @@ describe.skipIf(!e2eUrl)("signing in on the connect page with Apple, Google or a
     expect(`${destination.origin}${destination.pathname}`).toBe("https://appleid.apple.com/auth/authorize");
     expect(destination.searchParams.get("client_id")).toBe(SERVICES_ID);
     expect(destination.searchParams.get("response_mode")).toBe("form_post");
-    const callback = (token: string, state: string) =>
+    expect(destination.searchParams.get("response_type")).toBe("code");
+    const callback = (flow: { cookies: string; destination: URL }) =>
       raw("/oauth/connect/callback/apple", {
         method: "POST",
-        headers: formHeaders(cookies, "https://appleid.apple.com"),
-        body: new URLSearchParams({ state, code: "apple-code", id_token: token }),
+        headers: formHeaders(flow.cookies, "https://appleid.apple.com"),
+        body: new URLSearchParams({ state: flow.destination.searchParams.get("state") ?? "", code: "apple-code" }),
       });
-    const state = destination.searchParams.get("state") ?? "";
-    const forApp = await callback(await appleToken("com.someone.else", sub, email, destination.searchParams.get("nonce") ?? ""), state);
-    expect(forApp.status).toBe(400);
-
+    exchangedIdentity = undefined;
+    expect((await callback({ destination, cookies })).status).toBe(400);
+    for (const audience of [BUNDLE_ID, SERVICES_ID]) {
+      const invalid = await startSignIn("apple", code, cookie);
+      const nonce = audience === SERVICES_ID ? "wrong-nonce" : invalid.destination.searchParams.get("nonce") ?? "";
+      exchangedIdentity = await appleToken(audience, sub, email, nonce);
+      expect((await callback(invalid)).status).toBe(400);
+    }
+    expect(await db.$count(schema.appleToken, eq(schema.appleToken.userId, appUserId))).toBe(0);
     const again = await startSignIn("apple", code, cookie);
-    const web = await raw("/oauth/connect/callback/apple", {
-      method: "POST",
-      headers: formHeaders(again.cookies, "https://appleid.apple.com"),
-      body: new URLSearchParams({
-        state: again.destination.searchParams.get("state") ?? "",
-        code: "apple-code",
-        id_token: await appleToken(SERVICES_ID, sub, email, again.destination.searchParams.get("nonce") ?? ""),
-      }),
-    });
+    exchangedIdentity = await appleToken(SERVICES_ID, sub, email, again.destination.searchParams.get("nonce") ?? "");
+    const web = await callback(again);
     expect(web.status).toBe(200);
+    expect(Object.fromEntries(appleExchanges.at(-1)!)).toMatchObject({
+      client_id: SERVICES_ID,
+      redirect_uri: origin + "/oauth/connect/callback/apple",
+      grant_type: "authorization_code",
+      code: "apple-code",
+    });
+    const [stored] = await db.select().from(schema.appleToken).where(eq(schema.appleToken.userId, appUserId));
+    expect(stored?.clientId).toBe(SERVICES_ID);
+    expect(stored?.refreshToken).not.toContain("apple-web-refresh");
     expect(web.text).toContain("Add spots, edits and videos as Apple Rider");
     // The sign-in's own session is gone; only the connection's is made, when the decision is claimed.
     expect(await db.$count(schema.session, eq(schema.session.userId, appUserId))).toBe(sessionsBefore);
     await allowAndFinish(web.text, code, cookie, verifier);
     expect(await consentOwner(appUserId)).toBe(1);
+    const bearer: string = JSON.parse(fromApp.text).data.token;
+    expect((await raw("/v1/me", { method: "DELETE", headers: { authorization: "Bearer " + bearer } })).status).toBe(200);
+    expect(revocations).toHaveLength(1);
+    expect(Object.fromEntries(revocations[0]!)).toMatchObject({ client_id: SERVICES_ID, token: "apple-web-refresh", token_type_hint: "refresh_token" });
+    expect(await db.$count(schema.appleToken, eq(schema.appleToken.userId, appUserId))).toBe(0);
   });
 
   test("an emailed code signs in on the page; a wrong one asks again", async () => {

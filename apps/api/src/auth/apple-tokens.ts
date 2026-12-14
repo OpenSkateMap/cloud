@@ -25,7 +25,7 @@ export async function appleClientSecret(key: AppleSigningKey, clientId: string, 
     .sign(signingKey);
 }
 
-const TokenResponse = z.object({ refresh_token: z.string().min(1) });
+const TokenResponse = z.object({ refresh_token: z.string().min(1), id_token: z.string().min(1).optional() });
 
 // Never throws: sign-in and account deletion carry on (and log) when Apple can't be reached.
 async function post(fetcher: Fetch, path: string, form: Record<string, string>): Promise<Result<unknown, string>> {
@@ -43,16 +43,17 @@ async function post(fetcher: Fetch, path: string, form: Record<string, string>):
   }
 }
 
-export async function exchangeAuthorizationCode(key: AppleSigningKey, clientId: string, code: string, fetcher: Fetch = fetch): Promise<Result<string, string>> {
+export async function exchangeAuthorizationCode(key: AppleSigningKey, clientId: string, code: string, fetcher: Fetch = fetch, redirectURI?: string): Promise<Result<z.infer<typeof TokenResponse>, string>> {
   const response = await post(fetcher, "/auth/token", {
     client_id: clientId,
     client_secret: await appleClientSecret(key, clientId),
     code,
     grant_type: "authorization_code",
+    ...(redirectURI && { redirect_uri: redirectURI }),
   });
   if (response.isErr()) return err(response.error);
   const parsed = TokenResponse.safeParse(response.value);
-  return parsed.success ? ok(parsed.data.refresh_token) : err("Apple's token response had no refresh token");
+  return parsed.success ? ok(parsed.data) : err("Apple's token response had no refresh token");
 }
 
 export async function revokeRefreshToken(key: AppleSigningKey, clientId: string, refreshToken: string, fetcher: Fetch = fetch): Promise<Result<void, string>> {

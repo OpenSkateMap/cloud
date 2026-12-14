@@ -100,6 +100,9 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "Missing production secret: CLOUDFLARE_API_TOKEN" >&2; exit 1; fi
           version="$(bunx cf workers deployments list --worker openskatemap-api | jq -er '(.deployments // .)[0].versions | max_by(.percentage) | .version_id')"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build the agents' spot map, which the Worker inlines
+        working-directory: apps/api
+        run: bun run spot-map-view
       - name: Deploy code and Worker secrets together
         working-directory: apps/api
         env:

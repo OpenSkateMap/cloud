@@ -16,6 +16,7 @@
     "wrangler": "4.162.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
     "maplibre-gl": "^6.20.0",
     "zod": "^4.6.7"
   }

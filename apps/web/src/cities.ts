@@ -2,7 +2,7 @@ import { z } from "zod";
 import { escapeHTML, layout } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
-import type { Pins } from "../map/pins.ts";
+import { photoURL, pinURL, type Pins } from "../map/pins.ts";
 
 const CoverSchema = z.object({ key: z.string(), width: z.int(), height: z.int(), thumbhash: z.string() });
 
@@ -31,10 +31,6 @@ export const citySlugPattern = /^[a-z0-9-]{1,64}$/;
 
 export const cityPath = (slug: string) => `/cities/${slug}`;
 
-// The width the app's spot cards load at 2x, so the site reuses variants that already count against the transformations cap.
-const photoURL = (key: string) => `${site.photos}/cdn-cgi/image/width=720,fit=cover,format=auto/${key}`;
-// The app's map pin at 2x, for the same reason.
-const pinURL = (key: string) => `${site.photos}/cdn-cgi/image/width=96,fit=cover,format=auto/${key}`;
 const shareURL = (key: string) => `${site.photos}/cdn-cgi/image/width=1200,height=630,fit=cover,format=jpeg/${key}`;
 
 const regions = new Intl.DisplayNames(["en"], { type: "region" });

@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig([
   {
-    ignores: [".claude/worktrees/", "**/node_modules/", "**/dist/", "**/.cloudflare/", "**/.wrangler/", "**/.astro/", "**/.site/", "**/.pages/", "**/migrations/meta/", "**/worker-configuration.d.ts", "**/*.tsbuildinfo"],
+    ignores: [".claude/worktrees/", "**/node_modules/", "**/dist/", "**/.cloudflare/", "**/.wrangler/", "**/.astro/", "**/.site/", "**/.pages/", "**/migrations/meta/", "**/worker-configuration.d.ts", "**/*.tsbuildinfo", "**/*.gen.ts"],
   },
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,

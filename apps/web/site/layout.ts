@@ -1,3 +1,4 @@
+import { darkPinStyles, pinCardStyles, pinStyles } from "../map/pin-styles.ts";
 import { site } from "./site.ts";
 
 export type ShareImage = { url: string; alt: string; width?: number; height?: number };
@@ -79,25 +80,11 @@ body { overflow-x: clip; }
 .map { display: block; width: min(1080px, 100vw); height: min(64vh, 560px); margin: 20px 0 8px calc(50% - min(540px, 50vw)); background: var(--rule); }
 .map[hidden] { display: none; }
 @media (min-width: 1100px) { .map { border-radius: 18px; overflow: hidden; } }
-.pin { display: block; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #ddd; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28); cursor: pointer; overflow: hidden; }
-.pin img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.pin svg { display: block; width: 20px; height: 20px; margin: auto; }
-.pin[data-kind] { display: flex; align-items: center; justify-content: center; }
-.pin[data-kind="street"] { background: #f5520a; color: #16130f; }
-.pin[data-kind="plaza"] { background: #e7e1d6; color: #16130f; }
-.pin[data-kind="park"] { background: #6b797d; color: #f1ede5; }
-.pin[data-kind="diy"] { background: #23201c; color: #f5520a; }
+${pinStyles}
 @media (prefers-color-scheme: dark) {
-  .pin[data-kind="street"] { background: #d94a0b; color: #120f0c; }
-  .pin[data-kind="plaza"] { background: #3a3631; color: #e7e1d6; }
-  .pin[data-kind="park"] { background: #3e494b; color: #e7e1d6; }
-  .pin[data-kind="diy"] { background: #171513; color: #f5520a; }
+${darkPinStyles("  ")}
 }
-.pin-card { display: block; width: 200px; color: #111; text-decoration: none; font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-.pin-card img { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: 8px; margin: 0 0 8px; }
-.pin-card b { display: block; }
-.pin-card span { display: block; color: #6b6b6b; font-size: 13px; }
-.maplibregl-popup-content { border-radius: 14px; padding: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
+${pinCardStyles}
 .button { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; text-decoration: none; margin: 0 0 16px; }
 ` };
 

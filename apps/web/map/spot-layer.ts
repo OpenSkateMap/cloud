@@ -10,7 +10,7 @@ export type SpotLayerOptions = {
   readonly roomForCards?: boolean;
 };
 
-const PIN_ROOM = 54;
+const POPUP_OFFSET = 26;
 
 export const openFreeMapStyle = (dark: boolean) => `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
 
@@ -70,22 +70,27 @@ function syncMarkers(maplibre: Library, map: MapLibreMap, pins: Pins, options: S
   return () => {
     const shown = new Set<string>();
     for (const feature of map.querySourceFeatures("spots")) {
-      const spot = spots.get(feature.properties.id);
+      const id: unknown = feature.properties.id;
+      if (typeof id !== "string") continue;
+      const spot = spots.get(id);
       if (!spot) continue;
       const { properties } = spot;
-      shown.add(properties.id);
-      if (markers.has(properties.id)) continue;
+      shown.add(id);
+      if (markers.has(id)) continue;
       const popup = new maplibre.Popup({
-        offset: 26,
+        offset: POPUP_OFFSET,
         closeButton: false,
         focusAfterOpen: false,
         ...(options.roomForCards && { anchor: "top" as const, maxWidth: "none" }),
       }).setDOMContent(options.card(spot));
       if (options.roomForCards) {
-        popup.on("open", () => map.easeTo({ center: popup.getLngLat(), offset: [0, PIN_ROOM - map.getContainer().clientHeight / 2] }));
+        popup.on("open", () => {
+          const height = popup.getElement().offsetHeight + POPUP_OFFSET;
+          map.easeTo({ center: popup.getLngLat(), offset: [0, -height / 2] });
+        });
       }
       const marker = new maplibre.Marker({ element: pin(properties) }).setLngLat(spot.geometry.coordinates).setPopup(popup).addTo(map);
-      markers.set(properties.id, marker);
+      markers.set(id, marker);
     }
     for (const [id, marker] of markers) {
       if (shown.has(id)) continue;
@@ -115,15 +120,15 @@ function pin(properties: PinProperties) {
   return button;
 }
 
-/** A spot without a photo: its kind's mark on the kind's tile colours (`pin-styles.ts`), as the app draws it. */
-const glyphs: Record<PinProperties["kind"], { stroke?: string; fill?: string }> = {
+type Glyph = { stroke?: string; fill?: string };
+const glyphs: Record<PinProperties["kind"], Glyph> = {
   street: { stroke: "M7 3 5 21M17 3l2 18M12 4v3M12 10.5v3M12 17v3" },
   park: { stroke: "M3 10.5c1 1.6 2.2 2.2 3.6 2.2h10.8c1.4 0 2.6-.6 3.6-2.2", fill: "M5.4 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0ZM14.8 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0Z" },
   diy: { stroke: "M13 11 5 19", fill: "M9.5 7.5 14 3l7 7-2.2 2.2-2.6-1.4-2.5 2.5z" },
   plaza: { fill: "M12 3.5 21 8.5H3zM5 10.5h3v7H5zM10.5 10.5h3v7h-3zM16 10.5h3v7h-3zM3 19h18v2H3z" },
 };
 
-export function glyph({ stroke, fill }: { stroke?: string; fill?: string }) {
+export function glyph({ stroke, fill }: Glyph) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

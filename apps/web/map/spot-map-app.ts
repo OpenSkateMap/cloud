@@ -9,6 +9,12 @@ import { cardContent, glyph, openFreeMapStyle, pinsBounds, showSpots } from "./s
 
 declare const MAPLIBRE_WORKER: string;
 
+const warnings = new Map([
+  ["busty", "Busty"],
+  ["knobbed", "Knobbed"],
+  ["demolished", "Demolished"],
+]);
+
 const SpotsSchema = z.object({
   spots: z.array(
     z.object({
@@ -16,7 +22,7 @@ const SpotsSchema = z.object({
       title: z.string(),
       kind: z.enum(spotKinds),
       city: z.string().nullable(),
-      condition: z.enum(["skateable", "busty", "knobbed", "demolished"]).optional(),
+      condition: z.string().optional(),
       distanceM: z.number().nonnegative().optional(),
       latitude: z.number(),
       longitude: z.number(),
@@ -27,10 +33,9 @@ const SpotsSchema = z.object({
 type Spots = z.infer<typeof SpotsSchema>["spots"];
 
 function details(spot: Spots[number]) {
-  const condition = { skateable: null, busty: "Busty", knobbed: "Knobbed", demolished: "Demolished" };
   const meters = spot.distanceM;
   const distance = meters === undefined ? null : meters < 1000 ? `${meters} m` : `${(meters / 1000).toFixed(1)} km`;
-  return [kindTitles[spot.kind], spot.city, spot.condition && condition[spot.condition], distance].filter(Boolean).join(" · ");
+  return [kindTitles[spot.kind], spot.city, spot.condition && warnings.get(spot.condition), distance].filter(Boolean).join(" · ");
 }
 
 const photosPrefix = `${site.photos}/`;
@@ -128,10 +133,10 @@ function spotCard({ properties, geometry }: PinFeature) {
   const turn = glyph({ fill: "M10.6 1.6a2 2 0 0 1 2.8 0l9 9a2 2 0 0 1 0 2.8l-9 9a2 2 0 0 1-2.8 0l-9-9a2 2 0 0 1 0-2.8zM8 16h2v-4h4v3l4-4-4-4v3h-4a2 2 0 0 0-2 2z" });
   const directions = action("Directions", turn, `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`);
   directions.setAttribute("aria-label", "Directions in Google Maps");
-  const open = glyph({ stroke: "M6 18 18 6M7 6h11v11" });
+  const arrow = glyph({ stroke: "M6 18 18 6M7 6h11v11" });
   const actions = document.createElement("div");
   actions.className = "actions";
-  actions.append(directions, action("Open in OpenSkateMap", open, `${site.origin}/spots/${encodeURIComponent(properties.id)}`));
+  actions.append(directions, action("Open in OpenSkateMap", arrow, `${site.origin}/spots/${encodeURIComponent(properties.id)}`));
   const card = document.createElement("div");
   card.className = "spot-card";
   card.append(cardContent(properties), actions);

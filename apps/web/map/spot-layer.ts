@@ -77,7 +77,7 @@ function syncMarkers(maplibre: Library, map: MapLibreMap, options: SpotLayerOpti
       const properties = feature.properties as PinProperties;
       shown.add(properties.id);
       if (markers.has(properties.id)) continue;
-      const popup = new maplibre.Popup({ offset: 26, closeButton: false, maxWidth: "240px", ...(options.roomForCards && { anchor: "top" as const }) }).setDOMContent(
+      const popup = new maplibre.Popup({ offset: 26, closeButton: false, focusAfterOpen: false, maxWidth: "240px", ...(options.roomForCards && { anchor: "top" as const }) }).setDOMContent(
         card(properties, options),
       );
       if (options.roomForCards) {

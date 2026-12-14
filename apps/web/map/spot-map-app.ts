@@ -86,6 +86,12 @@ function draw(spots: Spots, into: HTMLElement, emptyNote: HTMLElement) {
     attributionControl: { compact: true },
   });
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+  // MapLibre opens the compact attribution until the first drag; in a short chat map it covers the pins.
+  map.once("load", () => {
+    const attribution = into.querySelector(".maplibregl-compact-show");
+    attribution?.classList.remove("maplibregl-compact-show");
+    attribution?.removeAttribute("open");
+  });
   showSpots(library, map, pins, {
     dark: () => isDark,
     roomForCards: true,

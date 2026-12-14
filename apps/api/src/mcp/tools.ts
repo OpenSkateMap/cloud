@@ -1,4 +1,5 @@
 import { SPOT_CONDITIONS, SPOT_KINDS, city, spot, spotPhoto } from "@openskatemap/db/schema";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
@@ -19,6 +20,7 @@ import { coverJoin, indexColumns, nearbySpots, spotDetails, toIndexRow } from ".
 import { contributorStats } from "../services/stats.ts";
 import { mySubmissions, saveSubmission } from "../services/submissions.ts";
 import { myVideos, saveVideo } from "../services/videos.ts";
+import { registerSpotMap, SPOT_MAP_URI } from "./spot-map.ts";
 
 export const WRITE_TOOLS = new Set(["add_spot", "edit_spot", "add_video", "my_contributions"]);
 
@@ -35,7 +37,11 @@ export interface ToolDeps {
 
 type ToolResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 
-const answer = (data: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data });
+/** `structured` adds what a view needs to the same answer; the text stays `data` alone. */
+const answer = (data: Record<string, unknown>, structured: Record<string, unknown> = data): ToolResult => ({
+  content: [{ type: "text", text: JSON.stringify(data) }],
+  structuredContent: structured,
+});
 const failure = (message: string, details?: Record<string, unknown>): ToolResult => ({
   content: [{ type: "text", text: details ? `${message} ${JSON.stringify(details)}` : message }],
   isError: true,
@@ -124,8 +130,10 @@ export function buildMcpServer(deps: ToolDeps) {
     },
   );
   const { db } = deps.c.var.database;
+  registerSpotMap(server);
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "search_spots",
     {
       title: "Search skate spots",
@@ -141,7 +149,7 @@ export function buildMcpServer(deps: ToolDeps) {
         })
         .refine((input) => input.query !== undefined || input.near !== undefined, "Give a query, a near point, or both"),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      _meta: anyone,
+      _meta: { ...anyone, ui: { resourceUri: SPOT_MAP_URI } },
     },
     guarded("search_spots", async ({ query, near, radiusKm, kind, limit }) => {
       const ids =
@@ -157,20 +165,21 @@ export function buildMcpServer(deps: ToolDeps) {
       const byId = new Map(rows.map((row) => [row.id, toIndexRow(row)]));
       const ranked = ids.flatMap((id) => byId.get(id) ?? []).slice(0, limit);
       const names = await cityNames(deps, ranked.map((row) => row.cityId));
-      return answer({
-        spots: ranked.map((row) => ({
-          id: row.id,
-          title: row.title,
-          kind: row.kind,
-          condition: row.condition,
-          city: row.cityId === null ? null : (names.get(row.cityId) ?? null),
-          latitude: row.latitude,
-          longitude: row.longitude,
-          ...(near && { distanceM: Math.round(distanceMeters(near, row)) }),
-          photoCount: row.photoCount ?? 0,
-          url: spotUrl(row.id),
-        })),
-      });
+      const spots = ranked.map((row) => ({
+        id: row.id,
+        title: row.title,
+        kind: row.kind,
+        condition: row.condition,
+        city: row.cityId === null ? null : (names.get(row.cityId) ?? null),
+        latitude: row.latitude,
+        longitude: row.longitude,
+        ...(near && { distanceM: Math.round(distanceMeters(near, row)) }),
+        photoCount: row.photoCount ?? 0,
+        url: spotUrl(row.id),
+      }));
+      // The map draws each spot's cover, the photo get_spot already answers anyone as coverUrl.
+      const covers = new Map(ranked.map((row) => [row.id, row.cover?.key ? photoUrl(row.cover.key) : null]));
+      return answer({ spots }, { spots: spots.map((found) => ({ ...found, coverUrl: covers.get(found.id) ?? null })) });
     }),
   );
 

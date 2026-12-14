@@ -236,3 +236,69 @@ describe.skipIf(!e2eUrl)("MCP over OAuth, approved on the phone (database)", () 
     expect(after.status).toBe(401);
   });
 });
+
+describe.skipIf(!e2eUrl)("the spot map (MCP Apps)", () => {
+  const database = e2eUrl ? openDatabase(e2eUrl) : undefined;
+  const tag = crypto.randomUUID().slice(0, 8);
+  const covered = `e2e-map-${tag}-covered`;
+  const bare = `e2e-map-${tag}-bare`;
+  const near = { latitude: -61.25, longitude: -44.75 };
+  let db: Database;
+  let rider: Awaited<ReturnType<typeof createRider>>;
+  const result = async (method: string, params: Record<string, unknown>) => {
+    const { text } = await raw("/mcp", rpc(undefined, method, params));
+    return JSON.parse(/^data: (.*)$/m.exec(text)?.[1] ?? text).result;
+  };
+
+  beforeAll(async () => {
+    db = (await database!).db;
+    rider = await createRider(db, "Map Rider");
+    await db.insert(spot).values([
+      { id: covered, title: "E2E Map Ledge", kind: "street", location: { latitude: -61.2501, longitude: -44.7501 }, createdBy: rider.userId },
+      { id: bare, title: "E2E Map Plaza", kind: "plaza", location: { latitude: -61.2502, longitude: -44.7502 } },
+    ]);
+    await db.insert(schema.spotPhoto).values({
+      id: `${covered}-photo`,
+      spotId: covered,
+      r2Key: `photos/${tag}.jpg`,
+      width: 1600,
+      height: 1200,
+      thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+      credit: null,
+      hasPermission: true,
+      uploadedBy: rider.userId,
+      position: 0,
+    });
+  });
+
+  afterAll(async () => {
+    await db.delete(spot).where(inArray(spot.id, [covered, bare]));
+    await db.delete(user).where(eq(user.id, rider.userId));
+    await (await database!).close();
+  });
+
+  test("search_spots names the map; the map is an MCP App resource allowed only OpenFreeMap and the photo host", async () => {
+    const { tools } = (await result("tools/list", {})) as { tools: { name: string; _meta?: Record<string, unknown> }[] };
+    const meta = (name: string) => tools.find((tool) => tool.name === name)?._meta;
+    expect(meta("search_spots")).toMatchObject({ ui: { resourceUri: "ui://openskatemap/spot-map.html" }, "ui/resourceUri": "ui://openskatemap/spot-map.html" });
+    expect(meta("get_spot")?.ui).toBeUndefined();
+
+    const ui = { csp: { connectDomains: ["https://tiles.openfreemap.org"], resourceDomains: ["https://images.openskatemap.app"] }, prefersBorder: true };
+    const { resources } = await result("resources/list", {});
+    expect(resources).toEqual([expect.objectContaining({ uri: "ui://openskatemap/spot-map.html", mimeType: "text/html;profile=mcp-app", _meta: { ui } })]);
+    const { contents } = await result("resources/read", { uri: "ui://openskatemap/spot-map.html" });
+    expect(contents).toHaveLength(1);
+    expect(contents[0]).toMatchObject({ uri: "ui://openskatemap/spot-map.html", mimeType: "text/html;profile=mcp-app", _meta: { ui } });
+    expect(contents[0].text).toStartWith("<!doctype html>");
+  });
+
+  test("search_spots' text is unchanged; its structured answer adds only each spot's public cover", async () => {
+    const answer = await result("tools/call", { name: "search_spots", arguments: { near, radiusKm: 1 } });
+    const text = JSON.parse(answer.content[0].text) as { spots: Record<string, unknown>[] };
+    const fields = ["id", "title", "kind", "condition", "city", "latitude", "longitude", "distanceM", "photoCount", "url"];
+    expect(text.spots.map((found) => found.id)).toEqual([covered, bare]);
+    for (const found of text.spots) expect(Object.keys(found).sort()).toEqual([...fields].sort());
+    const structured = answer.structuredContent as { spots: Record<string, unknown>[] };
+    expect(structured.spots).toEqual(text.spots.map((found) => ({ ...found, coverUrl: found.id === covered ? `https://images.openskatemap.app/photos/${tag}.jpg` : null })));
+  });
+});

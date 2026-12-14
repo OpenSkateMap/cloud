@@ -11,3 +11,4 @@ dist/
 .DS_Store
 coverage/
 .claude/worktrees/
+apps/api/src/mcp/spot-map-view.gen.ts

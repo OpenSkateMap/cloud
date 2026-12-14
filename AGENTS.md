@@ -584,6 +584,11 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   checks; their new spots and edits stay pending, so nothing reaches the map. The reviewer's account is made by
   `DATABASE_URL=... REVIEWER_EMAIL=... bun run --filter @openskatemap/api seed:reviewer` (refuses an address another
   account uses): the test account "App Reviewer" with two private spots in a private collection, "Review samples".
+- **Spot map** (MCP Apps, `src/mcp/spot-map.ts`): `search_spots` links the `ui://openskatemap/spot-map.html` view; its `_meta.ui.csp`
+  allows only OpenFreeMap and `images.openskatemap.app`, and it sets no `ui.domain` (each host has its own format). The text answer is
+  unchanged; `structuredContent` adds each spot's `coverUrl`, the cover `get_spot` already gives anyone. The view
+  (`apps/web/map/spot-map-app.ts`, sharing the city map's `spot-layer.ts` and `pin-styles.ts`) is one HTML document with MapLibre and its
+  worker inline, generated into the gitignored `spot-map-view.gen.ts` by `bun run spot-map-view`, which the API's scripts and CI's deploy run first.
 - **Icon**: the API host answers `/favicon.ico` (a 96 px PNG of the app icon) and `serverInfo.icons` carries the same PNG inline (`src/lib/app-icon.ts`): directories show the MCP host's favicon, and Claude takes only an inline PNG of 64–128 px under 10 KB.
 - **OpenAI's domain check**: `/.well-known/openai-apps-challenge` answers the `OPENAI_APPS_CHALLENGE` secret, 404 while unset.
 - **Cloudflare's WAF** must let `/.well-known/*` and `/api/auth/.well-known/*` through: agents read the discovery

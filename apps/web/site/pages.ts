@@ -2,6 +2,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { artFile, cityArt } from "./art.ts";
 import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.ts";
 import { cardFonts } from "./fonts.ts";
 import { appStoreLink, landingPolicy, layout, mapWorkerPolicy, securityHeaders, shareTags } from "./layout.ts";
@@ -63,6 +64,7 @@ export async function buildPages(directory: string, options: { home: string; con
   await mkdir(path.join(directory, "cards/spot"), { recursive: true });
   await mkdir(path.join(directory, "fonts"), { recursive: true });
   await mkdir(path.join(directory, "maps"), { recursive: true });
+  await mkdir(path.join(directory, "art"), { recursive: true });
   const [home, spot, texts, spotCardParts] = await Promise.all([
     sharedCard("home", `${site.name}: All over town. The street spots in your city on one map, with photo pins and curators' notes.`),
     sharedCard(spotShareCard.name, cardAlt(spotShareCard)),
@@ -173,6 +175,8 @@ ${headerLines(securityHeaders())}
 /cards/spot/*
   ! Cache-Control
   Cache-Control: public, max-age=604800
+/art/*
+  Cache-Control: public, max-age=86400
 /maps/*
   Cache-Control: public, max-age=3600
 /${mapFiles.worker}
@@ -189,6 +193,7 @@ ${headerLines(securityHeaders())}
 `,
     ...Object.fromEntries(spotCardParts),
     ...(await mapAssets()),
+    ...Object.fromEntries(await Promise.all([...cityArt].map(async (slug) => [artFile(slug), new Uint8Array(await readFile(path.join(import.meta.dirname, artFile(slug))))] as const))),
   };
   for (const card of [home, spot, ...texts.map((document) => document.card)]) {
     files[card.file] = card.bytes;

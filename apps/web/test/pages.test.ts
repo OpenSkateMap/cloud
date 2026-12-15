@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { pageStylesheet } from "../site/layout.ts";
+import { artFile, cityArt } from "../site/art.ts";
 import { buildPages, documentMarkdown } from "../site/pages.ts";
 import { faqs, home } from "../site/home.ts";
 import { imageSize } from "./image-size.ts";
@@ -38,6 +39,7 @@ describe("buildPages", () => {
         "fonts/InterDisplay-Bold.ttf",
         "fonts/InterDisplay-Regular.ttf",
         "fonts/OFL.txt",
+        ...[...cityArt].map(artFile),
         "maps/city-map.js",
         "maps/maplibre-gl.css",
         "maps/maplibre-gl.mjs",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { artFile, artSize, cityArt } from "../site/art.ts";
 import { backLink, escapeHTML, layout } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
@@ -89,17 +90,26 @@ export function cityPage(guide: CityGuide) {
   const count = spotCount(guide.spots.length);
   const cover = guide.spots.find((spot) => spot.cover);
   const back = backLink("/cities", "Cities");
-  const title = `<h1>Skate spots in ${name}</h1>
-<p class="meta">${escapeHTML(`${count} · ${countryName(guide.countryCode)}`)}</p>`;
-  const head = cover?.cover
-    ? `<header class="cover">
+  const meta = `<p class="meta">${escapeHTML(`${count} · ${countryName(guide.countryCode)}`)}</p>`;
+  const title = `<h1>Skate spots in ${name}</h1>\n${meta}`;
+  const head = cityArt.has(guide.slug)
+    ? `${back}
+<header class="cover art">
+<img src="/${artFile(guide.slug)}" width="${artSize.width}" height="${artSize.height}" alt="">
+<div class="title">
+<h1><span>Skate spots in</span> ${name}</h1>
+${meta}
+</div>
+</header>`
+    : cover?.cover
+      ? `<header class="cover">
 <img src="${escapeHTML(photoURL(cover.cover.key))}" width="720" height="540" alt="${escapeHTML(cover.title)}">
 ${back}
 <div class="title">
 ${title}
 </div>
 </header>`
-    : `${back}\n${title}`;
+      : `${back}\n${title}`;
   return layout({
     title: `${guide.name} Skate Spots: Street Spots Map | ${site.name}`,
     description: `${count} in ${guide.name} with photos and what's there to skate. A local who skates ${guide.name} checks every one. Free on iPhone.`,

@@ -2,11 +2,11 @@ import { z } from "zod";
 import { prefersMarkdown } from "./accept.ts";
 import { cardFonts } from "../site/fonts.ts";
 import { photoURL } from "../map/pins.ts";
-import { appStoreLink, escapeHTML, landingPolicy, layout, type ShareImage } from "../site/layout.ts";
+import { appStoreLink, escapeHTML, layout, type ShareImage } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
-import { cityGuidesResponse, cityPagePath, cityPageResponse, cityPinsPath, cityPinsResponse, citySitemapPath } from "./city-routes.ts";
+import { cityGuidesResponse, cityPagePath, cityPageResponse, cityPinsPath, cityPinsResponse, citySitemapPath, homeResponse } from "./city-routes.ts";
 import { composeSpotCard } from "./spot-card.ts";
 
 export type { WorkerEnv };
@@ -150,7 +150,7 @@ async function respondToCard(env: WorkerEnv, request: Request, url: URL, id: str
 }
 
 // The Cache API, not Workers Cache, which would count every static asset request as a Worker request.
-// The landing page's analytics reach PostHog through this first-party path, which ad blockers leave alone.
+// The home page's analytics reach PostHog through this first-party path, which ad blockers leave alone.
 export const analyticsPath = "/ph/";
 
 function proxyAnalytics(request: Request, url: URL) {
@@ -174,9 +174,6 @@ async function serveStatic(env: WorkerEnv, request: Request, url: URL) {
   if (!response?.ok && response?.status !== 304) response = await env.ASSETS.fetch(request);
   const varied = new Response(response.body, response);
   varied.headers.append("Vary", "Accept");
-  // On Cloudflare, _headers' detach of the site-wide policy doesn't reach a response the Worker serves, so the landing
-  // page would carry both policies; its own <meta> policy needs only frame-ancestors from the header.
-  if (url.pathname === "/") varied.headers.set("Content-Security-Policy", landingPolicy);
   return varied;
 }
 
@@ -195,7 +192,9 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
     const city = cityPagePath.exec(url.pathname);
     const pins = cityPinsPath.exec(url.pathname);
     const cityList = url.pathname === "/cities" || url.pathname === "/cities/" || url.pathname === citySitemapPath;
-    if (!page && !collection && !image && !city && !pins && !cityList) return serveStatic(env, request, url);
+    // The cache is keyed by path alone, so the home page's Markdown twin is answered apart from it.
+    const home = url.pathname === "/" && !prefersMarkdown(request.headers.get("Accept"));
+    if (!page && !collection && !image && !city && !pins && !cityList && !home) return serveStatic(env, request, url);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
@@ -212,6 +211,7 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
       else if (image) response = await respondToCard(env, request, url, image[1] ?? "", Number(image[2]), Number(image[3]), fetchPhoto);
       else if (pins) response = await cityPinsResponse(env, pins[1], visitor);
       else if (city?.[1]) response = await cityPageResponse(env, url, city[1], visitor);
+      else if (home) response = await homeResponse(env, url, visitor);
       else response = await cityGuidesResponse(env, url, visitor);
       if (cache && /\bmax-age=[1-9]/.test(response.headers.get("Cache-Control") ?? "")) ctx.waitUntil(cache.put(key, response.clone()));
     }

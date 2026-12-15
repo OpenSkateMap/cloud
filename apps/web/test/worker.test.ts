@@ -153,14 +153,42 @@ describe("the site's Worker", () => {
     expect(await markdown.text()).toBe("asset /terms.md");
     expect(markdown.headers.get("vary")).toBe("Accept");
     for (const accept of ["text/html", "*/*", "text/markdown;q=0.5, text/html"]) {
-      const html = await handle(new Request("https://openskatemap.app/", { headers: { Accept: accept } }), env, context());
-      expect(await html.text()).toBe("asset /");
+      const html = await handle(new Request("https://openskatemap.app/support", { headers: { Accept: accept } }), env, context());
+      expect(await html.text()).toBe("asset /support");
       expect(html.headers.get("vary")).toBe("Accept");
     }
+    const twin = await handle(new Request("https://openskatemap.app/", { headers: { Accept: "text/markdown" } }), env, context());
+    expect(await twin.text()).toBe("asset /index.md");
     expect(await (await handle(new Request("https://openskatemap.app/favicon.ico", { headers: { Accept: "text/markdown" } }), env, context())).text()).toBe("asset /favicon.ico");
-    const strict = { ...env, ASSETS: { fetch: async () => new Response("<html>", { headers: { "Content-Security-Policy": "default-src 'none'" } }) } };
-    const home = await handle(new Request("https://openskatemap.app/"), strict, context());
-    expect(home.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+  });
+
+  test("the home page carries its busiest cities under the map's policy; without the API it stands without them, unkept", async () => {
+    const cities: CityGuideSummary[] = [
+      { slug: "paris", name: "Paris", countryCode: "FR", spotCount: 1 },
+      { slug: "london", name: "London", countryCode: "GB", spotCount: 2 },
+    ];
+    const page = "<main><!-- cities --></main>";
+    const assets = { fetch: async () => new Response(page, { headers: { "Content-Security-Policy": "default-src 'none'" } }) };
+    const { env } = fakes({}, { cities });
+    const cache = memoryCache();
+    const waiting = context();
+    const home = await createHandler({ cache })(new Request("https://openskatemap.app/?ref=x", { headers: { Accept: "text/html" } }), { ...env, ASSETS: assets }, waiting);
+    await waiting.settle();
+    const html = await home.text();
+    expect(html).not.toContain("<!-- cities -->");
+    expect(html.indexOf("/cities/london")).toBeLessThan(html.indexOf("/cities/paris"));
+    expect(html).toContain('<a class="all" href="/cities">All cities</a>');
+    expect(home.headers.get("content-security-policy")).toContain("script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
+    expect(home.headers.get("x-robots-tag")).toBeNull();
+    expect(home.headers.get("vary")).toBe("Accept");
+    expect(cache.entries.has("https://openskatemap.app/")).toBe(true);
+
+    const { env: down } = fakes({}, { cities: "error" });
+    const quiet = memoryCache();
+    const bare = await createHandler({ cache: quiet })(new Request("https://openskatemap.app/"), { ...down, ASSETS: assets }, waiting);
+    await waiting.settle();
+    expect(await bare.text()).toBe("<main></main>");
+    expect(quiet.entries.size).toBe(0);
   });
 
   test("a spot page shows the cover and reserves the share card for previews", async () => {
@@ -218,7 +246,7 @@ describe("the site's Worker", () => {
     expect(html).toContain('<p class="meta">Plaza · London</p>');
     expect(html).toContain('id="open-in-app"');
     expect(html).not.toContain('class="pin"');
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain('class="spot-cover"');
     expect(html).toContain(`<meta property="og:image" content="https://openskatemap.app/cards/spots/${card.id}/42-2.jpg">`);
     expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data:;");
   });
@@ -361,8 +389,8 @@ describe("the site's Worker", () => {
     const policy = response.headers.get("content-security-policy") ?? "";
     expect(policy).toContain("img-src 'self' data: blob: https://images.openskatemap.app; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
     expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
-    expect(html).toContain('<p class="back"><a href="/cities">← All cities</a></p>');
-    expect(html).toContain('<div class="map" id="map" data-pins="/cities/london/pins.json" hidden></div>');
+    expect(html).toMatch(/<p class="back"><a href="\/cities"><svg.*?<\/svg>Cities<\/a><\/p>/);
+    expect(html).toContain('<body class="app">\n<div class="map" id="map" data-pins="/cities/london/pins.json"></div>');
     expect(html).toContain('<script type="module" src="/maps/city-map.js"></script>');
     expect(html).toContain("<title>London Skate Spots: Street Spots Map | OpenSkateMap</title>");
     expect(html).toContain('<link rel="canonical" href="https://openskatemap.app/cities/london">');

@@ -5,14 +5,12 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { pageStylesheet } from "../site/layout.ts";
 import { buildPages, documentMarkdown } from "../site/pages.ts";
-import { faqs, home } from "../site/home.ts";
+import { faqs, features, home } from "../site/home.ts";
 import { imageSize } from "./image-size.ts";
-
-const landing = `<!doctype html><html lang="en"><head><title>OpenSkateMap</title></head><body><a href="/terms">Terms</a> <a href="/privacy">Privacy</a></body></html>`;
 
 async function build(contact?: string) {
   const directory = await mkdtemp(path.join(tmpdir(), "openskatemap-pages-"));
-  const files = await buildPages(directory, contact === undefined ? { home: landing } : { home: landing, contact });
+  const files = await buildPages(directory, contact === undefined ? {} : { contact });
   const read = (name: string) => readFile(path.join(directory, name), "utf8");
   return { directory, files, read };
 }
@@ -38,10 +36,18 @@ describe("buildPages", () => {
         "fonts/InterDisplay-Bold.ttf",
         "fonts/InterDisplay-Regular.ttf",
         "fonts/OFL.txt",
+        "maps/analytics.js",
         "maps/city-map.js",
         "maps/maplibre-gl.css",
         "maps/maplibre-gl.mjs",
         "maps/maplibre-gl-worker.mjs",
+        ...["collection", "discover", "new-spot", "review", "spot"].flatMap((screen) => [`media/${screen}-276.webp`, `media/${screen}-552.webp`]),
+        "media/icon-96.webp",
+        "apple-touch-icon.png",
+        "favicon.ico",
+        "favicon.png",
+        "sitemap-0.xml",
+        "sitemap-index.xml",
         "404.html",
         "_headers",
         "agents.html",
@@ -159,13 +165,15 @@ describe("buildPages", () => {
     await rm(directory, { recursive: true });
   });
 
-  test("markdown is served as markdown, no page allows inline code, and the landing page brings its own policy", async () => {
+  test("markdown is served as markdown, no page allows inline code, and only the home page's policy allows the map", async () => {
     const { directory, read } = await build();
     const headers = await read("_headers");
     expect(headers).toContain("/*.md\n  Content-Type: text/markdown; charset=utf-8");
     expect(headers).toContain("default-src 'none'");
-    expect(headers).not.toContain("script-src");
-    expect(headers).toContain("/\n  ! Content-Security-Policy\n  Content-Security-Policy: frame-ancestors 'none'\n");
+    const [everyPage = "", home = ""] = headers.split("\n/\n");
+    expect(everyPage).not.toContain("script-src");
+    expect(home).toStartWith("  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; style-src ");
+    expect(home.split("\n")[1]).toContain("img-src 'self' data: blob: https://images.openskatemap.app; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
     expect(headers).not.toContain("unsafe-inline");
     expect(headers).toContain("/collections/*\n  X-Robots-Tag: noindex");
     expect(await read("spot.html")).toContain('<meta name="robots" content="noindex">');
@@ -185,6 +193,37 @@ describe("buildPages", () => {
     expect(html).toContain(`<meta name="twitter:title" content="${home.title}">`);
     expect(html).toContain('<meta property="og:locale" content="en_US">');
     expect(html).toMatch(/<meta name="twitter:image" content="https:\/\/openskatemap\.app\/cards\/home\.[0-9a-f]{10}\.jpg">/);
+    await rm(directory, { recursive: true });
+  });
+
+  test("the home page is the map with the headline, the app's screens, what it does and every question, for search engines too", async () => {
+    const { directory, read } = await build();
+    const html = await read("index.html");
+    expect(html).toContain(`<title>${home.title}</title>`);
+    expect(html).toContain('<link rel="canonical" href="https://openskatemap.app/">');
+    expect(html).toContain('<link rel="alternate" type="text/markdown" href="/index.md">');
+    expect(html).toContain('<div class="map" id="map" data-pins="/cities/pins.json"></div>');
+    expect(html).toContain("<h1>All over town</h1>");
+    expect(html).toContain("<!-- cities -->");
+    expect(html).toContain('src="/media/spot-276.webp" srcset="/media/spot-276.webp 1x, /media/spot-552.webp 2x" width="138" height="300"');
+    expect(html).toContain('<script type="module" src="/maps/analytics.js"></script>');
+    expect(html).not.toContain('name="robots"');
+    for (const faq of faqs) expect(html).toContain(`<summary>${faq.question}</summary><p>${faq.answer}`);
+    const jsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "null");
+    expect(jsonLd["@graph"].map((node: { "@type": string }) => node["@type"])).toEqual(["WebSite", "MobileApplication", "FAQPage"]);
+    expect(jsonLd["@graph"][1].screenshot).toContain("https://openskatemap.app/media/spot-552.webp");
+    expect(jsonLd["@graph"][2].mainEntity).toHaveLength(faqs.length);
+    const twin = await read("index.md");
+    for (const { title, text } of features) expect(twin).toContain(`- **${title}** ${text}`);
+    await rm(directory, { recursive: true });
+  });
+
+  test("the sitemap index names the pages' sitemap and the cities' one", async () => {
+    const { directory, read } = await build();
+    expect(await read("sitemap-index.xml")).toContain("<sitemap><loc>https://openskatemap.app/sitemap-0.xml</loc></sitemap>\n<sitemap><loc>https://openskatemap.app/sitemap-cities.xml</loc></sitemap>");
+    const pages = await read("sitemap-0.xml");
+    for (const page of ["", "privacy", "terms", "support", "agents"]) expect(pages).toContain(`<url><loc>https://openskatemap.app/${page}</loc></url>`);
+    expect(await read("robots.txt")).toContain("Sitemap: https://openskatemap.app/sitemap-index.xml");
     await rm(directory, { recursive: true });
   });
 

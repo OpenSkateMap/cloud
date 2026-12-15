@@ -1,6 +1,6 @@
-import { site } from "../site/site.ts";
+import { mapPolicy } from "../site/layout.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
-import { citiesPage, citiesSitemap, CityGuideEnvelopeSchema, CityGuidesEnvelopeSchema, cityPage, pinsGeoJSON, SpotPinsEnvelopeSchema } from "./cities.ts";
+import { citiesPage, citiesSitemap, citiesSlot, CityGuideEnvelopeSchema, CityGuidesEnvelopeSchema, cityPage, homeCities, pinsGeoJSON, SpotPinsEnvelopeSchema } from "./cities.ts";
 
 export const cityPagePath = /^\/cities\/([a-z0-9-]{1,64})\/?$/;
 export const cityPinsPath = /^\/cities\/(?:([a-z0-9-]{1,64})\/)?pins\.json$/;
@@ -26,7 +26,7 @@ export async function cityPageResponse(env: WorkerEnv, url: URL, slug: string, v
     return failed(error);
   }
   if (!guide) return notFound(env, url);
-  return new Response(cityPage(guide), { headers: pageHeaders(pageSeconds, { index: true, map: true, imageOrigins: [site.photos] }) });
+  return new Response(cityPage(guide), { headers: pageHeaders(pageSeconds, { index: true, ...mapPolicy }) });
 }
 
 const pinsResponse = (pins: Parameters<typeof pinsGeoJSON>[0]) =>
@@ -55,5 +55,20 @@ export async function cityGuidesResponse(env: WorkerEnv, url: URL, visitor: stri
   if (url.pathname === citySitemapPath) {
     return new Response(citiesSitemap(cities), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": `public, max-age=${pageSeconds}` } });
   }
-  return new Response(citiesPage(cities), { headers: pageHeaders(pageSeconds, { index: true, map: true, imageOrigins: [site.photos] }) });
+  return new Response(citiesPage(cities), { headers: pageHeaders(pageSeconds, { index: true, ...mapPolicy }) });
+}
+
+/** The home page with its busiest cities; without them, uncached, while the API is away. */
+export async function homeResponse(env: WorkerEnv, url: URL, visitor: string | null) {
+  const page = await env.ASSETS.fetch(new Request(new URL("/", url)));
+  if (!page.ok) return page;
+  const html = await page.text();
+  const cities = await readAPI(env, "/v1/city-guides", visitor, CityGuidesEnvelopeSchema).then(
+    (guides) => guides?.cities ?? [],
+    (error: unknown) => {
+      console.error("City guide lookup failed", { name: error instanceof Error ? error.name : typeof error });
+      return undefined;
+    },
+  );
+  return new Response(html.replace(citiesSlot, homeCities(cities ?? [])), { headers: { ...pageHeaders(cities ? pageSeconds : 0, { index: true, ...mapPolicy }), Vary: "Accept" } });
 }

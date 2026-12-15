@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { escapeHTML, layout } from "../site/layout.ts";
+import { faqs, features, hero, home, screenFile, screens, screenSize, screenWidths } from "../site/home.ts";
+import { backLink, escapeHTML, layout, type ShareImage } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
 import { photoURL, pinURL, type Pins } from "../map/pins.ts";
@@ -63,8 +64,6 @@ export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[
   };
 }
 
-const mapSection = (pinsPath: string) => `<div class="map" id="map" data-pins="${escapeHTML(pinsPath)}" hidden></div>`;
-
 const spotLine = (spot: GuideSpot) => [kindTitles[spot.kind], spot.obstacles.join(", ")].filter(Boolean).join(" · ");
 
 const installCall = `<section class="cta">
@@ -80,6 +79,90 @@ function photoSpot(spot: GuideSpot & { cover: NonNullable<GuideSpot["cover"]> })
 const textSpot = (spot: GuideSpot) =>
   `<li><a href="/spots/${escapeHTML(spot.id)}"><b>${escapeHTML(spot.title)}</b><span>${escapeHTML(spotLine(spot))}</span></a></li>`;
 
+export const allPinsPath = "/cities/pins.json";
+
+const cityRow = (city: CityGuideSummary) =>
+  `<li><a href="${cityPath(escapeHTML(city.slug))}"><b>${escapeHTML(city.name)}</b><span>${escapeHTML(`${countryName(city.countryCode)} · ${spotCount(city.spotCount)}`)}</span></a></li>`;
+
+const busiestCount = 6;
+
+/** Where the home page's cities go: the Worker fills it from the API, and the page stands without them. */
+export const citiesSlot = "<!-- cities -->";
+
+export function homeCities(cities: readonly CityGuideSummary[]) {
+  if (cities.length === 0) return "";
+  const busiest = cities.toSorted((a, b) => b.spotCount - a.spotCount).slice(0, busiestCount);
+  return `<h2 class="label">Cities</h2>
+<ul class="places">
+${busiest.map(cityRow).join("\n")}
+</ul>
+<a class="all" href="/cities">${cities.length > busiest.length ? `All ${cities.length} cities` : "All cities"}</a>`;
+}
+
+const boundariesNote = `City boundaries © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (<a href="https://opendatacommons.org/licenses/odbl/">ODbL</a>, <a href="${site.api}/v1/cities/boundaries">download</a>).`;
+
+export function homePage(card: ShareImage) {
+  const url = `${site.origin}/`;
+  const shots = screens
+    .map(({ name, alt }) => `<img src="/${screenFile(name, screenWidths[0])}" srcset="${screenWidths.map((width) => `/${screenFile(name, width)} ${width / screenWidths[0]}x`).join(", ")}" width="${screenSize.width}" height="${screenSize.height}" loading="lazy" decoding="async" alt="${escapeHTML(alt)}">`)
+    .join("\n");
+  return layout({
+    title: home.title,
+    description: home.description,
+    url,
+    card,
+    markdownTwin: "/index.md",
+    map: allPinsPath,
+    analytics: true,
+    footnote: boundariesNote,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "WebSite", name: site.name, url, description: home.description, inLanguage: "en" },
+        {
+          "@type": "MobileApplication",
+          name: site.name,
+          url,
+          description: home.description,
+          operatingSystem: "iOS",
+          applicationCategory: "SportsApplication",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+          installUrl: site.appStore,
+          image: `${site.origin}/apple-touch-icon.png`,
+          screenshot: screens.map(({ name }) => `${site.origin}/${screenFile(name, screenWidths[1])}`),
+        },
+        {
+          "@type": "FAQPage",
+          mainEntity: faqs.map((faq) => ({
+            "@type": "Question",
+            name: faq.question,
+            acceptedAnswer: { "@type": "Answer", text: faq.link ? `${faq.answer} ${faq.link.text}: ${new URL(faq.link.path, site.origin).href}` : faq.answer },
+          })),
+        },
+      ],
+    },
+    body: `<div class="hero">
+<h1>${hero.headline}</h1>
+<p class="lede">${hero.lede}</p>
+<p class="actions"><a class="button" href="${site.appStore}">Get the App</a><a class="button quiet" href="${site.github}">GitHub</a></p>
+<p class="fine">Free for iPhone and iPad</p>
+</div>
+${citiesSlot}
+<h2 class="label">In the app</h2>
+<div class="shots">
+${shots}
+</div>
+<h2 class="label">What it does</h2>
+<ul class="facts">
+${features.map(({ title, text }) => `<li><b>${escapeHTML(title)}</b>${escapeHTML(text)}</li>`).join("\n")}
+</ul>
+<h2 class="label" id="faq">Questions</h2>
+<div class="faq">
+${faqs.map((faq) => `<details><summary>${escapeHTML(faq.question)}</summary><p>${escapeHTML(faq.answer)}${faq.link ? ` <a href="${escapeHTML(faq.link.path)}">${escapeHTML(faq.link.text)}</a>.` : ""}</p></details>`).join("\n")}
+</div>`,
+  });
+}
+
 export function cityPage(guide: CityGuide) {
   const url = `${site.origin}${cityPath(guide.slug)}`;
   const name = escapeHTML(guide.name);
@@ -90,7 +173,7 @@ export function cityPage(guide: CityGuide) {
   const grid = withPhotos.length > 0 ? `<ul class="spots">\n${withPhotos.map(photoSpot).join("\n")}\n</ul>` : "";
   const list =
     withoutPhotos.length > 0
-      ? `${withPhotos.length > 0 ? "<h2>More spots</h2>\n" : ""}<ul class="places">\n${withoutPhotos.map(textSpot).join("\n")}\n</ul>`
+      ? `${withPhotos.length > 0 ? '<h2 class="label">More spots</h2>\n' : ""}<ul class="places">\n${withoutPhotos.map(textSpot).join("\n")}\n</ul>`
       : "";
   return layout({
     title: `${guide.name} Skate Spots: Street Spots Map | ${site.name}`,
@@ -107,11 +190,10 @@ export function cityPage(guide: CityGuide) {
       numberOfItems: guide.spots.length,
       itemListElement: guide.spots.map((spot, index) => ({ "@type": "ListItem", position: index + 1, name: spot.title, url: `${site.origin}/spots/${spot.id}` })),
     },
-    map: true,
-    body: `<p class="back"><a href="/cities">← All cities</a></p>
+    map: `${cityPath(guide.slug)}/pins.json`,
+    body: `${backLink("/cities", "Cities")}
 <h1>Skate spots in ${name}</h1>
 <p class="meta">${escapeHTML(count)} in ${name}, ${escapeHTML(countryName(guide.countryCode))}, each checked by a local who skates the city.</p>
-${mapSection(`${cityPath(guide.slug)}/pins.json`)}
 ${grid}
 ${list}
 ${installCall}`,
@@ -133,12 +215,12 @@ export function citiesPage(cities: CityGuideSummary[]) {
       numberOfItems: cities.length,
       itemListElement: cities.map((city, index) => ({ "@type": "ListItem", position: index + 1, name: `Skate spots in ${city.name}`, url: `${site.origin}${cityPath(city.slug)}` })),
     },
-    map: true,
-    body: `<h1>Skate spots by city</h1>
+    map: allPinsPath,
+    body: `${backLink("/", site.name)}
+<h1>Skate spots by city</h1>
 <p class="meta">Every city on ${site.name}, each checked by a local who skates it.</p>
-${mapSection("/cities/pins.json")}
 <ul class="places">
-${cities.map((city) => `<li><a href="${cityPath(escapeHTML(city.slug))}"><b>${escapeHTML(city.name)}</b><span>${escapeHTML(`${countryName(city.countryCode)} · ${spotCount(city.spotCount)}`)}</span></a></li>`).join("\n")}
+${cities.map(cityRow).join("\n")}
 </ul>
 ${installCall}`,
   });

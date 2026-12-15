@@ -24,7 +24,7 @@
 
 One Cloudflare Worker serves the API the [iOS app](https://github.com/OpenSkateMap/ios) talks to:
 sign-in, syncing the map, adding and reviewing spots, collections, profiles, photos and notifications. A second
-Worker serves [openskatemap.app](https://openskatemap.app): the landing page, the legal texts and the pages a shared
+Worker serves [openskatemap.app](https://openskatemap.app): the map of every spot, the legal texts and the pages a shared
 spot link opens, with a card made for that spot.
 
 | | |

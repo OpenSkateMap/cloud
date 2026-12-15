@@ -361,7 +361,7 @@ describe("the site's Worker", () => {
     const policy = response.headers.get("content-security-policy") ?? "";
     expect(policy).toContain("img-src 'self' data: blob: https://images.openskatemap.app; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
     expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
-    expect(html).toMatch(/<p class="back"><a href="\/cities"><svg.*?<\/svg><span>Cities<\/span><\/a><\/p>\n<header class="cover art">\n<img src="\/art\/london\.webp" width="1536" height="1024" fetchpriority="high" alt="">/);
+    expect(html).toMatch(/<p class="back"><a href="\/cities"><svg.*?<\/svg><span>Cities<\/span><\/a><\/p>\n<header class="cover art">\n<img src="\/art\/london\.webp" width="1200" height="800" fetchpriority="high" alt="">/);
     expect(html).toContain('<p class="meta">2 spots · United Kingdom</p>');
     expect(html).toContain('</div>\n<div class="map" id="map" data-pins="/cities/london/pins.json"></div>\n</body>');
     expect(html).toContain('<link rel="modulepreload" href="/maps/maplibre-gl.mjs">');

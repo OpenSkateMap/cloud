@@ -36,7 +36,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 const kindTiles = (pins: string) => pins.split("\n").filter((rule) => rule.includes('.pin[data-kind="')).join("\n").replaceAll(".pin[", ".thumb[");
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-3gYewspbC6ltTvYkUK12Kpzerz5Qt8avu8aAcqdd2+A=", text: `
+export const pageStylesheet = { hash: "sha256-fKnBWCH81PzAhuHBXv6ZsbCtHriy4eaDfWX9TEw1ZRk=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --out: cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); } }
 * { box-sizing: border-box; }
@@ -95,8 +95,9 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .art::after { display: none; }
 .art .title { inset: 0; display: grid; align-content: center; justify-items: center; padding: 0 22%; color: #16130f; text-align: center; }
 .art h1 { line-height: 1.05; }
-.art h1 span { display: block; margin-bottom: 5px; color: #6b797d; font-size: 0.8125rem; font-weight: 600; line-height: 1.2; letter-spacing: 0; }
-.art .meta { margin-top: 6px; color: #6b797d; font-size: 0.8125rem; }
+.art h1 span { display: block; margin-bottom: 5px; color: rgba(22, 19, 15, 0.72); font-size: 0.8125rem; font-weight: 600; line-height: 1.2; letter-spacing: 0; }
+.art .meta { margin-top: 6px; color: rgba(22, 19, 15, 0.72); font-size: 0.8125rem; }
+.cover + .list { margin-top: 10px; }
 .list a { display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-decoration: none; }
 .thumb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; background: var(--fill); }
 .thumb svg { width: 24px; height: 24px; }

@@ -97,18 +97,28 @@ function placeCard({ properties }: PinFeature, close: () => void) {
 }
 
 async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElement) {
-  const herePath = container.dataset.pins ?? allPinsPath;
-  const [maplibre, pins, here] = await Promise.all([
+  const [maplibre, pins] = await Promise.all([
     // A URL beside this module, not bundled: MapLibre finds its worker next to itself.
     import(new URL("./maplibre-gl.mjs", import.meta.url).href) as Promise<Library>,
-    fetchPins(allPinsPath),
-    fetchPins(herePath).catch(() => undefined),
+    fetchPins(container.dataset.pins ?? allPinsPath),
   ]);
-  const spots = new Map<string, PinFeature>();
-  // A city's own pins say what's there to skate, which the pins of every spot leave out.
-  const remember = (collection: Pins) => collection.features.forEach((spot) => spots.set(spot.properties.id, spot));
-  remember(pins);
-  if (here) remember(here);
+  const spots = new Map(pins.features.map((spot) => [spot.properties.id, spot]));
+
+  // The spots a page lists, found among the pins already drawn, so a page needs no request of its own to frame
+  // them. Its rows also say what's there to skate, which the pins leave out.
+  function listed(page: ParentNode): Pins {
+    const features: PinFeature[] = [];
+    for (const row of page.querySelectorAll(".list a")) {
+      const id = spotPagePath.exec(row.getAttribute("href") ?? "")?.[1];
+      const spot = id === undefined ? undefined : spots.get(id);
+      if (!spot) continue;
+      const meta = row.querySelector(".text span")?.textContent;
+      const feature = meta ? { ...spot, properties: { ...spot.properties, meta } } : spot;
+      spots.set(spot.properties.id, feature);
+      features.push(feature);
+    }
+    return features.length > 0 ? { type: "FeatureCollection", features } : pins;
+  }
 
   // The sheet covers part of the map: beside it on a wide screen, over its lower half on a phone.
   const padding = (): PaddingOptions => {
@@ -116,7 +126,7 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
     return wide.matches ? { top: 0, right: 0, bottom: 0, left: box.right } : { top: 0, right: 0, left: 0, bottom: Math.max(0, innerHeight - box.top - scrollY) };
   };
   const frame = { padding: wide.matches ? 64 : 36, maxZoom: 14 };
-  const shown = here?.features.length ? here : pins;
+  const shown = listed(panel);
 
   const map = new maplibre.Map({ container, style: openFreeMapStyle(dark), attributionControl: false });
   map.setPadding(padding());
@@ -183,23 +193,52 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
     if (event.key === "Escape" && selected) panel.querySelector<HTMLElement>(".place .close")?.click();
   });
 
-  let navigation: AbortController | undefined;
+  // A page's HTML, asked for as soon as a link to it is pressed, hovered or focused, and kept while it's fresh, so the
+  // tap that follows usually finds it already here.
+  const pages = new Map<string, { at: number; html: Promise<string> }>();
+  const freshFor = 120_000;
+  function load(href: string) {
+    const kept = pages.get(href);
+    if (kept && Date.now() - kept.at < freshFor) return kept.html;
+    const html = fetch(href, { headers: { Accept: "text/html" } }).then((response) => {
+      if (!response.ok) throw new Error(`The page answered ${response.status}`);
+      return response.text();
+    });
+    pages.set(href, { at: Date.now(), html });
+    html.catch(() => pages.delete(href));
+    return html;
+  }
+
+  const mapLink = (target: EventTarget | null) => {
+    const link = target instanceof Element ? target.closest("a") : null;
+    return link && !link.target && !link.hash && link.origin === location.origin && sheet.contains(link) && mapPagePath.test(link.pathname) ? link : null;
+  };
+  const expect = (event: Event) => {
+    const link = mapLink(event.target);
+    if (link) void load(link.href);
+  };
+  sheet.addEventListener("pointerdown", expect);
+  sheet.addEventListener("focusin", expect);
+  let hovering: ReturnType<typeof setTimeout> | undefined;
+  sheet.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    clearTimeout(hovering);
+    // Long enough that a pointer crossing the list asks for nothing.
+    hovering = setTimeout(expect, 65, event);
+  });
+
+  let navigation = 0;
 
   // Another of the map's pages: its panel replaces this one and the map moves to its spots. Anything else is a page load.
-  async function go(href: string, push: boolean) {
-    navigation?.abort();
-    const current = new AbortController();
-    navigation = current;
+  async function go(href: string, push: boolean, from?: HTMLElement) {
+    const current = ++navigation;
+    from?.setAttribute("data-loading", "");
     try {
-      const response = await fetch(href, { signal: current.signal, headers: { Accept: "text/html" } });
-      if (!response.ok) throw new Error(`The page answered ${response.status}`);
-      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const page = new DOMParser().parseFromString(await load(href), "text/html");
+      if (current !== navigation) return;
       const next = page.getElementById("panel");
-      const pinsPath = page.getElementById("map")?.dataset.pins;
-      if (!next || !pinsPath) throw new Error("The page has no map");
-      const there = await fetchPins(pinsPath);
-      if (current.signal.aborted) return;
-      remember(there);
+      if (!next || !page.getElementById("map")) throw new Error("The page has no map");
+      const there = listed(next);
       const swap = () => {
         select(undefined);
         panel.replaceChildren(...next.childNodes);
@@ -218,7 +257,7 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
       else swap();
       if (there.features.length > 0) map.fitBounds(pinsBounds(maplibre, there), { ...frame, duration: 900 });
     } catch (error) {
-      if (current.signal.aborted) return;
+      if (current !== navigation) return;
       console.error("The page couldn't load in place", error);
       location.assign(href);
     }
@@ -232,9 +271,9 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
     if (spot && spots.has(spot) && !link.closest(".place")) {
       event.preventDefault();
       select(spot, true);
-    } else if (mapPagePath.test(link.pathname) && !link.hash) {
+    } else if (mapLink(link)) {
       event.preventDefault();
-      void go(link.href, true);
+      void go(link.href, true, link);
     }
   });
   addEventListener("popstate", () => void go(location.href, false));

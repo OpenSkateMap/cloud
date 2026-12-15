@@ -3,7 +3,7 @@ import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
 import { citiesPage, citiesSitemap, CityGuideEnvelopeSchema, CityGuidesEnvelopeSchema, cityPage, pinsGeoJSON, SpotPinsEnvelopeSchema } from "./cities.ts";
 
 export const cityPagePath = /^\/cities\/([a-z0-9-]{1,64})\/?$/;
-export const cityPinsPath = /^\/cities\/(?:([a-z0-9-]{1,64})\/)?pins\.json$/;
+export const pinsPath = "/cities/pins.json";
 export const citySitemapPath = "/sitemap-cities.xml";
 
 const pageSeconds = 300;
@@ -29,16 +29,11 @@ export async function cityPageResponse(env: WorkerEnv, url: URL, slug: string, v
   return new Response(cityPage(guide), { headers: pageHeaders(pageSeconds, { index: true, ...mapPolicy }) });
 }
 
-const pinsResponse = (pins: Parameters<typeof pinsGeoJSON>[0]) =>
-  Response.json(pinsGeoJSON(pins), { headers: { "Cache-Control": `public, max-age=${pageSeconds}`, "X-Robots-Tag": "noindex" } });
-
-/** The map's pins: one city's spots, or every public spot. */
-export async function cityPinsResponse(env: WorkerEnv, slug: string | undefined, visitor: string | null) {
+/** The map's pins: every public spot. */
+export async function pinsResponse(env: WorkerEnv, visitor: string | null) {
   try {
-    if (slug === undefined) return pinsResponse((await readAPI(env, "/v1/spot-pins", visitor, SpotPinsEnvelopeSchema))?.pins ?? []);
-    const guide = await readAPI(env, `/v1/city-guides/${slug}`, visitor, CityGuideEnvelopeSchema);
-    if (!guide) return Response.json({ type: "FeatureCollection", features: [] }, { status: 404, headers: { "Cache-Control": `public, max-age=${pageSeconds}` } });
-    return pinsResponse(guide.spots);
+    const pins = (await readAPI(env, "/v1/spot-pins", visitor, SpotPinsEnvelopeSchema))?.pins ?? [];
+    return Response.json(pinsGeoJSON(pins), { headers: { "Cache-Control": `public, max-age=${pageSeconds}`, "X-Robots-Tag": "noindex" } });
   } catch (error) {
     return failed(error);
   }

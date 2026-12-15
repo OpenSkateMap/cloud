@@ -36,7 +36,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 const kindTiles = (pins: string) => pins.split("\n").filter((rule) => rule.includes('.pin[data-kind="')).join("\n").replaceAll(".pin[", ".thumb[");
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-HBeWo13YnYumeMFw+rxMrRo7EA2ylhWS1K13I4Ecnpg=", text: `
+export const pageStylesheet = { hash: "sha256-R1kw6bgEheSwU22QMUxCxZAie+nbkMG/5NBs0etR7zo=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --out: cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); } }
 * { box-sizing: border-box; }
@@ -178,7 +178,7 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
   .get:hover span { background: var(--press); }
   .more:hover, .back a:hover, footer a:hover { color: var(--fg); }
 }
-.places a:active, .list a:active, .get:active span { background: var(--press); }
+.places a:active, .places a[data-loading], .back a[data-loading], .list a:active, .get:active span { background: var(--press); }
 .button:active { opacity: 0.8; }
 @media (prefers-reduced-motion: no-preference) {
   .button, .get span, .place .close { transition: transform 140ms var(--out), opacity 120ms ease, background-color 120ms ease; }

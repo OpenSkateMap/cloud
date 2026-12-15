@@ -41,11 +41,12 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   These two pages are the map on the web (`layout({ map })`): it fills the window and the page sits in a panel beside it
   (a sheet over it on a phone). The map (`map/city-map.ts`, built by `buildPages` into `/maps/` beside MapLibre's module,
   worker and stylesheet from npm) draws every public spot (`/cities/pins.json`, from `GET /v1/spot-pins`) on OpenFreeMap's
-  tiles and frames the page's own (`data-pins`: a city's `/cities/<slug>/pins.json`, from its guide: name, kind, cover,
-  obstacles and point). A pin or a spot's link shows the spot as a card in the panel; links between `/cities` and a city
-  swap the panel in place and move the map (anything else, or a failure, is a page load). Only these pages load it and
-  widen their policy (`mapPolicy`), and the worker carries its own (`mapWorkerPolicy`). Without JavaScript the map's area
-  stays empty and the lists remain.
+  tiles and frames the spots the page lists, which it finds among those pins (so a page needs no pins request of its own;
+  its rows also give a spot's card what's there to skate). A pin or a spot's row shows the spot as a card in the panel.
+  Links between `/cities` and a city swap the panel in place and move the map: the page's HTML is asked for as soon as
+  its link is pressed, hovered or focused and kept for two minutes, so the tap usually finds it there (anything else, or
+  a failure, is a page load). Only these pages load the map and widen their policy (`mapPolicy`), and the worker carries
+  its own (`mapWorkerPolicy`). Without JavaScript the map's area stays empty and the lists remain.
   A city in `cityArt` (`site/art.ts`) opens on its name in the page's own type among six inflatable things it's known for
   (`site/art/<slug>/1…6.webp`, square, transparent, placed by the stylesheet); any other on one of its spots' photos, else on its title alone.
   `_redirects` sends `/index.html` and the documents' `.html` and trailing-slash forms with 301; the assets' own

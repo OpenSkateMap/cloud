@@ -46,7 +46,7 @@ const countryName = (code: string) => {
 const spotCount = (count: number) => (count === 1 ? "1 spot" : `${count} spots`);
 
 /** The map's pins as GeoJSON, with every URL made here so the map's script only draws. */
-export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[] })[]): Pins {
+export function pinsGeoJSON(pins: readonly Pin[]): Pins {
   return {
     type: "FeatureCollection",
     features: pins.map((pin) => ({
@@ -55,7 +55,7 @@ export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[
       properties: {
         id: pin.id,
         title: pin.title,
-        meta: [kindTitles[pin.kind], pin.obstacles?.join(", ")].filter(Boolean).join(" · "),
+        meta: kindTitles[pin.kind],
         pin: pin.cover ? pinURL(pin.cover.key) : null,
         photo: pin.cover ? photoURL(pin.cover.key) : null,
         kind: pin.kind,
@@ -125,7 +125,7 @@ ${title}
       numberOfItems: guide.spots.length,
       itemListElement: guide.spots.map((spot, index) => ({ "@type": "ListItem", position: index + 1, name: spot.title, url: `${site.origin}/spots/${spot.id}` })),
     },
-    map: `${cityPath(guide.slug)}/pins.json`,
+    map: allPinsPath,
     body: `${head}
 <ul class="list">
 ${guide.spots.map(spotRow).join("\n")}

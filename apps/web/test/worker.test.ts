@@ -363,7 +363,7 @@ describe("the site's Worker", () => {
     expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
     expect(html).toMatch(/<p class="back"><a href="\/cities"><svg.*?<\/svg><span>Cities<\/span><\/a><\/p>\n<header class="cover art">\n<img src="\/art\/london\/1\.webp" width="360" height="360" alt="">/);
     expect(html).toContain('<p class="meta">2 spots · United Kingdom</p>');
-    expect(html).toContain('</div>\n<div class="map" id="map" data-pins="/cities/london/pins.json"></div>\n</body>');
+    expect(html).toContain('</div>\n<div class="map" id="map" data-pins="/cities/pins.json"></div>\n</body>');
     expect(html).toContain('<link rel="modulepreload" href="/maps/maplibre-gl.mjs">');
     expect(html).toContain('<script type="module" src="/maps/city-map.js"></script>');
     expect(html).toContain("<title>London Skate Spots: Street Spots Map | OpenSkateMap</title>");
@@ -397,28 +397,26 @@ describe("the site's Worker", () => {
     expect(plain).toContain("<h1>Skate spots in Oslo</h1>");
   });
 
-  test("the map's pins are GeoJSON with every URL made by the Worker; a city's, or every public spot's", async () => {
+  test("the map's pins are every public spot as GeoJSON, with every URL made by the Worker", async () => {
     const { env, apiCalls } = fakes({}, { guides: [guide] });
-    const city = await createHandler()(new Request("https://openskatemap.app/cities/london/pins.json"), env, context());
-    const pins = (await city.json()) as Pins;
-    expect(city.headers.get("x-robots-tag")).toBe("noindex");
+    const response = await createHandler()(new Request("https://openskatemap.app/cities/pins.json"), env, context());
+    const pins = (await response.json()) as Pins;
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    expect(pins.features).toHaveLength(2);
     expect(pins.features[0]).toEqual({
       type: "Feature",
       geometry: { type: "Point", coordinates: [-0.1167, 51.5065] },
       properties: {
         id: card.id,
         title: "Southbank Undercroft",
-        meta: "Plaza · ledges, banks",
+        meta: "Plaza",
         pin: "https://images.openskatemap.app/cdn-cgi/image/width=96,fit=cover,format=auto/photos/cover.jpg",
         photo: "https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg",
         kind: "plaza",
       },
     });
     expect(pins.features[1]?.properties).toMatchObject({ pin: null, photo: null, meta: "Street", kind: "street" });
-    const every = (await (await createHandler()(new Request("https://openskatemap.app/cities/pins.json"), env, context())).json()) as Pins;
-    expect(every.features).toHaveLength(2);
-    expect(apiCalls.map((request) => new URL(request.url).pathname)).toEqual(["/v1/city-guides/london", "/v1/spot-pins"]);
-    expect((await createHandler()(new Request("https://openskatemap.app/cities/atlantis/pins.json"), env, context())).status).toBe(404);
+    expect(apiCalls.map((request) => new URL(request.url).pathname)).toEqual(["/v1/spot-pins"]);
   });
 
   test("an unknown city is a 404; a trailing slash goes to the page's one address", async () => {

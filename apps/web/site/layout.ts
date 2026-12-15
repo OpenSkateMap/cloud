@@ -36,7 +36,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 const kindTiles = (pins: string) => pins.split("\n").filter((rule) => rule.includes('.pin[data-kind="')).join("\n").replaceAll(".pin[", ".thumb[");
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-Iv3NC3GIPZTy+/b83aNUEkVOpspKNp7wsTH4ijCdbXA=", text: `
+export const pageStylesheet = { hash: "sha256-5VqeUumCGcEx9rW3UFNgdm43lLVYMjddiapO1dQDu0E=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --grab: rgba(60, 60, 67, 0.3); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --edge: rgba(255, 255, 255, 0.7); --out: cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --grab: rgba(235, 235, 245, 0.3); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); --edge: rgba(255, 255, 255, 0.1); } }
 * { box-sizing: border-box; }
@@ -97,7 +97,7 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .list .text { display: flex; flex: 1; flex-direction: column; justify-content: center; align-self: stretch; min-width: 0; }
 .list li + li .text { box-shadow: 0 -1px 0 var(--rule); }
 .list b { font-weight: 400; line-height: 1.25; }
-.list .text span { margin-top: 1px; color: var(--muted); font-size: 0.875rem; line-height: 1.3; }
+.list .text span { margin-top: 1px; overflow: hidden; color: var(--muted); font-size: 0.875rem; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
 footer { padding-top: 16px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 footer nav { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 footer nav a { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; }

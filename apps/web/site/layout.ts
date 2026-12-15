@@ -36,14 +36,14 @@ export function securityHeaders(options: PagePolicy = {}) {
 const kindTiles = (pins: string) => pins.split("\n").filter((rule) => rule.includes('.pin[data-kind="')).join("\n").replaceAll(".pin[", ".thumb[");
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-24rNcRfwZMyipBkT/+4vBdmEtxXn6HeIfV6bsmKQlFo=", text: `
-:root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --grab: rgba(60, 60, 67, 0.3); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --edge: rgba(255, 255, 255, 0.7); --out: cubic-bezier(0.23, 1, 0.32, 1); }
-@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --grab: rgba(235, 235, 245, 0.3); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); --edge: rgba(255, 255, 255, 0.1); } }
+export const pageStylesheet = { hash: "sha256-3gYewspbC6ltTvYkUK12Kpzerz5Qt8avu8aAcqdd2+A=", text: `
+:root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --out: cubic-bezier(0.23, 1, 0.32, 1); }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: var(--bg); }
 body { margin: 0; color: var(--fg); font: 1.0625rem/1.47 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 img { max-width: 100%; }
 .sheet { max-width: 680px; margin: 0 auto; padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
@@ -79,8 +79,8 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .places a { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; min-height: 58px; margin: 0 -10px; padding: 9px 10px; border-radius: 14px; text-decoration: none; }
 .places li + li { box-shadow: 0 -1px 0 var(--rule); }
 .places b { grid-column: 1; font-weight: 500; line-height: 1.25; }
-.places span { grid-column: 1; color: var(--muted); font-size: 0.875rem; line-height: 1.3; }
-.places a::after { content: ""; grid-area: 1 / 2 / span 2; width: 8px; height: 8px; margin-right: 3px; border: solid var(--grab); border-width: 2px 2px 0 0; rotate: 45deg; }
+.places span { grid-column: 1; color: var(--muted); font-size: 0.9375rem; line-height: 1.3; }
+.places a::after { content: ""; grid-area: 1 / 2 / span 2; width: 8px; height: 8px; margin-right: 3px; border: solid color-mix(in srgb, var(--muted) 55%, transparent); border-width: 2px 2px 0 0; rotate: 45deg; }
 .cover { position: relative; margin: 4px 0 0; overflow: hidden; border-radius: 22px; background: var(--fill); }
 .cover img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
 .cover::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, 0.66)); }
@@ -94,17 +94,16 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .art img { aspect-ratio: 3 / 2; }
 .art::after { display: none; }
 .art .title { inset: 0; display: grid; align-content: center; justify-items: center; padding: 0 22%; color: #16130f; text-align: center; }
-.art h1 { font-size: 2rem; line-height: 1.05; }
+.art h1 { line-height: 1.05; }
 .art h1 span { display: block; margin-bottom: 5px; color: #6b797d; font-size: 0.8125rem; font-weight: 600; line-height: 1.2; letter-spacing: 0; }
 .art .meta { margin-top: 6px; color: #6b797d; font-size: 0.8125rem; }
-.note { margin: 16px 0 6px; color: var(--muted); font-size: 0.9375rem; line-height: 1.4; }
 .list a { display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-decoration: none; }
 .thumb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; background: var(--fill); }
 .thumb svg { width: 24px; height: 24px; }
 .list .text { display: flex; flex: 1; flex-direction: column; justify-content: center; align-self: stretch; min-width: 0; }
 .list li + li .text { box-shadow: 0 -1px 0 var(--rule); }
 .list b { font-weight: 400; line-height: 1.25; }
-.list .text span { margin-top: 1px; overflow: hidden; color: var(--muted); font-size: 0.875rem; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.list .text span { margin-top: 1px; overflow: hidden; color: var(--muted); font-size: 0.9375rem; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
 footer { padding-top: 16px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 footer nav { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 footer nav a { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; }
@@ -114,7 +113,7 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
 .spot:has(.spot-cover) { display: grid; align-items: center; grid-template-columns: 1.2fr 1fr; gap: 28px; padding: 12px 0 28px; }
 .spot-cover { display: block; width: 100%; height: auto; border-radius: 24px; background: var(--fill); }
 .spot h1 { margin: 0; }
-.spot .meta { margin: 6px 0 22px; font-size: 1.0625rem; }
+.spot .meta { margin: 6px 0 22px; }
 @media (max-width: 595px) {
   .spot:has(.spot-cover) { display: block; }
   .spot-cover { margin: 0 0 18px; }
@@ -123,14 +122,14 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
 .app { background: var(--land); }
 .map { position: fixed; inset: 0; background: var(--land); }
 .app .sheet { position: relative; z-index: 1; max-width: none; min-height: 46svh; margin: 54svh 0 0; padding-top: 0; border-radius: 26px 26px 0 0; background: var(--bg); box-shadow: 0 0 0 1px var(--rule), 0 -10px 40px rgba(0, 0, 0, 0.12); }
-.app .sheet::before { content: ""; position: absolute; z-index: 3; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--grab); }
+.app .sheet::before { content: ""; position: absolute; z-index: 3; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 55%, transparent); }
 .app .bar { position: sticky; top: 0; z-index: 2; margin: 0 -20px; padding: 12px 20px 0; border-radius: 26px 26px 0 0; background: var(--bg); }
 .app h1 { margin-top: 10px; }
 .place { position: relative; padding: 6px 0 4px; }
 .place img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 22px; background: var(--fill); }
-.place h2 { margin: 16px 44px 2px 0; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.02em; }
+.place h2 { margin: 16px 44px 2px 0; font-size: 1.75rem; line-height: 1.12; letter-spacing: -0.022em; }
 .place img + h2 { margin-right: 0; }
-.place .meta { margin-bottom: 18px; font-size: 1.0625rem; }
+.place .meta { margin-bottom: 18px; }
 .place .button { width: 100%; }
 .place .close { position: absolute; top: 6px; right: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--muted); cursor: pointer; }
 .place img ~ .close { top: 16px; right: 10px; background: var(--glass); color: var(--fg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -139,7 +138,7 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
 #panel[data-place] > :not(.place) { display: none; }
 .map .pin { border-radius: 32%; }
 .map .pin[aria-pressed="true"] { z-index: 2; width: 58px; height: 58px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36); }
-.place h2:focus { outline: none; }
+.place h2:focus, #panel h1:focus { outline: none; }
 .map .maplibregl-ctrl-group, .map .maplibregl-ctrl-attrib { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 .map .maplibregl-ctrl-group:not(:empty) { overflow: hidden; border-radius: 13px; box-shadow: 0 0 0 1px var(--rule), 0 4px 16px rgba(0, 0, 0, 0.12); }
 .map .maplibregl-ctrl-group button { width: 40px; height: 40px; }
@@ -147,13 +146,17 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
 .map .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 14px 14px 0 0; }
 .map .maplibregl-ctrl-attrib, .map .maplibregl-ctrl-attrib a { color: var(--muted); }
 @media (min-width: 760px) {
-  .app .sheet { position: fixed; inset: 12px auto 12px 12px; width: 400px; min-height: 0; margin: 0; padding-bottom: 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border: 1px solid var(--edge); border-radius: 26px; background: var(--bg); box-shadow: 0 0 0 1px var(--rule), 0 16px 48px rgba(0, 0, 0, 0.16); }
+  .app .sheet { position: fixed; inset: 12px auto 12px 12px; width: 400px; min-height: 0; margin: 0; padding-bottom: 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border: 0; border-radius: 26px; background: var(--bg); box-shadow: 0 0 0 1px var(--rule), 0 16px 48px rgba(0, 0, 0, 0.16); }
   .app .sheet::before { display: none; }
   .app .bar { position: static; padding-top: 6px; background: none; }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .app .sheet { background: var(--glass); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); }
   }
 }
+#panel { view-transition-name: panel; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(root) { display: none; }
+::view-transition-group(panel) { animation-duration: 180ms; animation-timing-function: var(--out); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .app .sheet, .map .maplibregl-ctrl-group, .map .maplibregl-ctrl-attrib, .place img ~ .close { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .app .sheet { border-color: var(--muted); }
@@ -170,7 +173,7 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
 .places a:active, .list a:active, .get:active span { background: var(--press); }
 .button:active { opacity: 0.8; }
 @media (prefers-reduced-motion: no-preference) {
-  .button, .get span, .place .close, .list .thumb { transition: transform 140ms var(--out), opacity 120ms ease, background-color 120ms ease; }
+  .button, .get span, .place .close { transition: transform 140ms var(--out), opacity 120ms ease, background-color 120ms ease; }
   .button:active, .get:active span, .place .close:active { transform: scale(0.97); }
   .map .pin { transition: width 180ms var(--out), height 180ms var(--out), box-shadow 180ms ease; }
   .place { transition: opacity 220ms var(--out), translate 220ms var(--out); }
@@ -250,7 +253,9 @@ export function layout(options: {
   const alternate = options.markdownTwin
     ? `<link rel="alternate" type="text/markdown" href="${options.markdownTwin}">`
     : "";
-  const scripts = options.map ? '<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script type="module" src="/maps/city-map.js"></script>' : "";
+  const scripts = options.map
+    ? `<link rel="preconnect" href="${tiles}" crossorigin>\n<link rel="modulepreload" href="/maps/maplibre-gl.mjs">\n<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script type="module" src="/maps/city-map.js"></script>`
+    : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -268,14 +273,14 @@ ${scripts ? `${scripts}\n` : ""}<style>${pageStylesheet.text}</style>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body${options.map ? ' class="app"' : ""}>
-${options.map ? `<div class="map" id="map" data-pins="${escapeHTML(options.map)}"></div>\n` : ""}<div class="sheet${spot ? " spot-page" : ""}">
+<div class="sheet${spot ? " spot-page" : ""}">
 <header class="bar"><a class="brand" href="/"><img src="/apple-touch-icon.png" width="28" height="28" alt="">${site.name}</a>${aside}</header>
 <main id="panel">
 ${options.body}
 </main>
 <footer><nav aria-label="Footer">${footerLinks.map(([path, text]) => `<a href="${path}">${text}</a>`).join("")}</nav></footer>
 </div>
-</body>
+${options.map ? `<div class="map" id="map" data-pins="${escapeHTML(options.map)}"></div>\n` : ""}</body>
 </html>
 `;
 }

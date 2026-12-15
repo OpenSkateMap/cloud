@@ -134,6 +134,8 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
 
   const pinElements = new Map<string, HTMLElement>();
   let selected: string | undefined;
+  // What had focus when a spot was picked, to hand it back when its card closes.
+  let opener: HTMLElement | undefined;
 
   function select(id: string | undefined, reveal = false) {
     if (selected) pinElements.get(selected)?.setAttribute("aria-pressed", "false");
@@ -145,10 +147,11 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
       return;
     }
     pinElements.get(spot.properties.id)?.setAttribute("aria-pressed", "true");
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener = document.activeElement;
     const { card, title } = placeCard(spot, () => {
-      const pin = pinElements.get(spot.properties.id);
+      const back = opener?.isConnected ? opener : pinElements.get(spot.properties.id);
       select(undefined);
-      pin?.focus({ preventScroll: true });
+      back?.focus({ preventScroll: true });
     });
     panel.prepend(card);
     panel.dataset.place = "";
@@ -197,12 +200,22 @@ async function start(container: HTMLElement, panel: HTMLElement, sheet: HTMLElem
       const there = await fetchPins(pinsPath);
       if (current.signal.aborted) return;
       remember(there);
-      select(undefined);
-      panel.replaceChildren(...next.childNodes);
-      document.title = page.title;
+      const swap = () => {
+        select(undefined);
+        panel.replaceChildren(...next.childNodes);
+        document.title = page.title;
+        sheet.scrollTo({ top: 0 });
+        if (!wide.matches) scrollTo({ top: 0 });
+        // The link that was followed is gone with the old panel: the new page's title takes the focus.
+        const heading = panel.querySelector("h1");
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+        }
+      };
       if (push) history.pushState(null, "", href);
-      sheet.scrollTo({ top: 0 });
-      if (!wide.matches) scrollTo({ top: 0 });
+      if ("startViewTransition" in document) document.startViewTransition(swap);
+      else swap();
       if (there.features.length > 0) map.fitBounds(pinsBounds(maplibre, there), { ...frame, duration: 900 });
     } catch (error) {
       if (current.signal.aborted) return;

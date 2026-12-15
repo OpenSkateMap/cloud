@@ -95,7 +95,7 @@ export function cityPage(guide: CityGuide) {
   const head = cityArt.has(guide.slug)
     ? `${back}
 <header class="cover art">
-<img src="/${artFile(guide.slug)}" width="${artSize.width}" height="${artSize.height}" alt="">
+<img src="/${artFile(guide.slug)}" width="${artSize.width}" height="${artSize.height}" fetchpriority="high" alt="">
 <div class="title">
 <h1><span>Skate spots in</span> ${name}</h1>
 ${meta}
@@ -103,7 +103,7 @@ ${meta}
 </header>`
     : cover?.cover
       ? `<header class="cover">
-<img src="${escapeHTML(photoURL(cover.cover.key))}" width="720" height="540" alt="${escapeHTML(cover.title)}">
+<img src="${escapeHTML(photoURL(cover.cover.key))}" width="720" height="540" fetchpriority="high" alt="${escapeHTML(cover.title)}">
 ${back}
 <div class="title">
 ${title}
@@ -127,7 +127,6 @@ ${title}
     },
     map: `${cityPath(guide.slug)}/pins.json`,
     body: `${head}
-<p class="note">Each spot is checked by a local who skates ${name}. Open one in the app to see where it is and get directions.</p>
 <ul class="list">
 ${guide.spots.map(spotRow).join("\n")}
 </ul>`,
@@ -152,7 +151,6 @@ export function citiesPage(cities: CityGuideSummary[]) {
     map: allPinsPath,
     body: `${backLink("/", site.name)}
 <h1>Skate spots by city</h1>
-<p class="meta">Every city on ${site.name}, each checked by a local who skates it.</p>
 <ul class="places">
 ${cities.map(cityRow).join("\n")}
 </ul>`,

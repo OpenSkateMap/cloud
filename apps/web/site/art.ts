@@ -1,5 +1,6 @@
-/** The cities whose page opens on a drawn artwork (`site/art/<slug>.webp`, 3:2) instead of a spot's photo: a painting with open sky in the middle, where the page writes the city's name. */
-export const cityArt: ReadonlySet<string> = new Set(["istanbul", "saint-petersburg", "moscow", "london", "paris", "tokyo", "seoul", "hong-kong", "shanghai", "taipei"]);
+/** The cities whose page opens on its name among six inflatable things it's known for (`site/art/<slug>/<n>.webp`, square, transparent). */
+export const cityArt: ReadonlySet<string> = new Set(["istanbul"]);
 
-export const artSize = { width: 1200, height: 800 } as const;
-export const artFile = (slug: string) => `art/${slug}.webp`;
+export const artThings = [1, 2, 3, 4, 5, 6] as const;
+export const artSize = 360;
+export const artFile = (slug: string, thing: (typeof artThings)[number]) => `art/${slug}/${thing}.webp`;

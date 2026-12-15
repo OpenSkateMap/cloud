@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { artFile, artSize, cityArt } from "../site/art.ts";
+import { artFile, artSize, artThings, cityArt } from "../site/art.ts";
 import { backLink, escapeHTML, layout } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
@@ -95,7 +95,7 @@ export function cityPage(guide: CityGuide) {
   const head = cityArt.has(guide.slug)
     ? `${back}
 <header class="cover art">
-<img src="/${artFile(guide.slug)}" width="${artSize.width}" height="${artSize.height}" fetchpriority="high" alt="">
+${artThings.map((thing) => `<img src="/${artFile(guide.slug, thing)}" width="${artSize}" height="${artSize}" alt="">`).join("\n")}
 <div class="title">
 <h1><span>Skate spots in</span> ${name}</h1>
 ${meta}

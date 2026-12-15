@@ -36,7 +36,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 const kindTiles = (pins: string) => pins.split("\n").filter((rule) => rule.includes('.pin[data-kind="')).join("\n").replaceAll(".pin[", ".thumb[");
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-fKnBWCH81PzAhuHBXv6ZsbCtHriy4eaDfWX9TEw1ZRk=", text: `
+export const pageStylesheet = { hash: "sha256-FhETrR3ZDwAZC0NX3Xqt5Jghx05J2avqHml8gs9hqfc=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --out: cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); } }
 * { box-sizing: border-box; }
@@ -91,12 +91,19 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .cover .back a { justify-content: center; width: 36px; min-height: 36px; margin: 0; border-radius: 50%; background: var(--glass); color: var(--fg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .cover .back a::before { content: ""; position: absolute; inset: -4px; }
 .cover .back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.art img { aspect-ratio: 3 / 2; }
+.art { aspect-ratio: 3 / 2; background: var(--fill); }
 .art::after { display: none; }
-.art .title { inset: 0; display: grid; align-content: center; justify-items: center; padding: 0 22%; color: #16130f; text-align: center; }
+.art img { position: absolute; width: 27%; aspect-ratio: 1; object-fit: contain; }
+.art img:nth-of-type(1) { top: -3%; left: -3%; rotate: -9deg; }
+.art img:nth-of-type(2) { top: -8%; left: 37%; rotate: 5deg; }
+.art img:nth-of-type(3) { top: -2%; right: -3%; rotate: 10deg; }
+.art img:nth-of-type(4) { bottom: -4%; left: -2%; rotate: 7deg; }
+.art img:nth-of-type(5) { bottom: -9%; left: 36%; rotate: -4deg; }
+.art img:nth-of-type(6) { right: -3%; bottom: -3%; rotate: -8deg; }
+.art .title { inset: 0; display: grid; align-content: center; justify-items: center; padding: 0 24%; color: var(--fg); text-align: center; }
 .art h1 { line-height: 1.05; }
-.art h1 span { display: block; margin-bottom: 5px; color: rgba(22, 19, 15, 0.72); font-size: 0.8125rem; font-weight: 600; line-height: 1.2; letter-spacing: 0; }
-.art .meta { margin-top: 6px; color: rgba(22, 19, 15, 0.72); font-size: 0.8125rem; }
+.art h1 span { display: block; margin-bottom: 4px; color: var(--muted); font-size: 0.8125rem; font-weight: 600; line-height: 1.2; letter-spacing: 0; }
+.art .meta { margin-top: 5px; color: var(--muted); font-size: 0.8125rem; }
 .cover + .list { margin-top: 10px; }
 .list a { display: flex; align-items: center; gap: 14px; min-height: 76px; margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-decoration: none; }
 .thumb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; background: var(--fill); }
@@ -180,6 +187,15 @@ footer nav a { display: inline-flex; align-items: center; min-height: 32px; text
   .place { transition: opacity 220ms var(--out), translate 220ms var(--out); }
   @starting-style { .place { opacity: 0; translate: 0 10px; } }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .art img { animation: land 420ms var(--out) backwards; }
+  .art img:nth-of-type(2) { animation-delay: 40ms; }
+  .art img:nth-of-type(3) { animation-delay: 70ms; }
+  .art img:nth-of-type(4) { animation-delay: 110ms; }
+  .art img:nth-of-type(5) { animation-delay: 140ms; }
+  .art img:nth-of-type(6) { animation-delay: 180ms; }
+}
+@keyframes land { from { opacity: 0; scale: 0.9; } }
 @media (prefers-reduced-motion: reduce) {
   .place { transition: opacity 200ms ease; }
   @starting-style { .place { opacity: 0; } }

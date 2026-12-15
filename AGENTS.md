@@ -9,15 +9,15 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `src/app.ts` assembles middleware and routes, `src/routes/*` one file per resource, `src/services/*` the queries
   and writes behind them (scripts reuse these too), `src/lib/*` the envelope, errors, results, schemas and router
   factory, `src/mcp/*` the MCP tools. `scripts/*` are admin and dev tools run with bun.
-- `apps/web` — openskatemap.app: a map of every public spot with the page in a panel beside it (a sheet over it on a phone), in one layout and one inlined stylesheet (`site/layout.ts`; a page with `map` gets the map behind it, the others are plain documents). The home page (`homePage`, `src/cities.ts`: the headline, the app's screens, what it does, the questions and their JSON-LD) is built as `/index.html` with a slot the Worker fills with the busiest cities (`homeResponse`; without the API it's served without them, uncached). Every page's policy allows only the stylesheet's hash (a test keeps it in step) and, on map pages, our own scripts, the tiles and the spots' photos (`mapPolicy`); never `unsafe-inline`. `buildPages` resizes the app's screens and icon into `/media/` (sharp, from `site/assets`), copies the favicons (`site/public`), bundles the map's script and the home page's analytics (`map/analytics.ts`, PostHog through `/ph`) into `/maps/`, and writes `sitemap-index.xml`, `sitemap-0.xml`, `robots.txt` (Content Signals, AI crawlers), `llms.txt` and the home page's twin `index.md`; `_headers` sends `Content-Signal` and `Link` to both; the spot and collection fallbacks are noindex), the legal texts the app links to (`/terms`, `/privacy`, plus
+- `apps/web` — openskatemap.app: the landing page (`landing/`, its own Astro package `@openskatemap/landing`; `scripts/build-pages.ts` builds it first, `buildPages` writes it as `/` with its share tags and `/assets/*` is copied beside; `/` carries Astro's `security.csp` `<meta>` policy, which hashes its inlined stylesheet and scripts, and its header adds only `frame-ancestors`; every other page inlines `pageStylesheet` and its policy allows only that stylesheet's hash (a test keeps the hash in step); never `unsafe-inline`; avatars are rasterized to WebP named by content hash, because WebKit applies the page policy to SVG style attributes; `buildPages` also writes `robots.txt` (Content Signals, AI crawlers), `llms.txt` and the home page's twin `index.md`, and `_headers` sends `Content-Signal` and `Link` to both; the spot and collection fallbacks are noindex), the legal texts the app links to (`/terms`, `/privacy`, plus
   `/terms.md`, `/privacy.md` for agents) `/support` (the App Store's support URL) and `/agents` (connecting AI agents: the MCP address, each client's steps, the tools; the directories' documentation URL) as static assets, and a Worker (`src/index.ts`, the entry; workerd refuses other named exports there, so the code is `src/handler.ts`) for `/spots/*`,
   `/cards/spots/*`, the city pages and the pages with a Markdown twin (`markdownTwins`, which answer `Accept: text/markdown` with it; `runWorkerFirst`). `content/*.md` is the only source:
   `scripts/build-pages.ts` renders it through `site/pages.ts` into `.pages/` on `bun run build`, `dev` and `deploy`,
   which then hand `.pages` to Wrangler (`wrangler.jsonc`). The support address is `site.contact` in `site/site.ts`; until it's set the texts say it's coming.
   Every page shares as a large card (`site/cards.ts`): a 1800 × 945 JPEG (1.91:1) in the site's light style, rendered
-  by `scripts/share-images.ts` and committed in `site/share/`: the home page's its headline over the app's map among four spots; the legal
+  by `scripts/share-images.ts` and committed in `site/share/`: the home page's from the landing itself; the legal
   pages', support's and the spot and collection fallbacks' (`shareCards`) in one layout (icon and wordmark, the title,
-  its note, two of those spots). `buildPages` writes each to `/cards/<name>.<hash>.jpg` (cached immutable),
+  its note, two of the landing's hero pins). `buildPages` writes each to `/cards/<name>.<hash>.jpg` (cached immutable),
   named by `og:image` / `twitter:card` tags.
 - **Spot links** (`/spots/<id>`): the Worker asks the API for the spot's public card (`GET /v1/spots/{id}/card`, over
   the `API` service binding) and renders the page with that spot's tags; its card image
@@ -37,16 +37,18 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   `GET /v1/city-guides[/{slug}]` (public; each published public spot's name, kind, cover and obstacles, nothing else,
   `CityGuideSpotSchema` strict, `e2e/city-guides.test.ts`) and renders photos from `images.openskatemap.app` at the
   app's 2x card width (720), so no new variants count against the cap. City pages and shared spots with covers allow that host in `img-src`.
-  `/sitemap-cities.xml` lists them, and `sitemap-index.xml` names it. Cached 5 minutes.
-  The map (`map/city-map.ts`, built by `buildPages` into `/maps/` beside MapLibre's module, worker and stylesheet from npm)
-  draws every public spot (`/cities/pins.json`, from `GET /v1/spot-pins`) on OpenFreeMap's tiles and frames the page's own
-  (`data-pins`: a city's `/cities/<slug>/pins.json`, from its guide: name, kind, cover, obstacles and point). A pin or a
-  spot's link shows the spot as a card in the panel; links between the home page, `/cities` and a city swap the panel in
-  place and move the map (anything else, or a failure, is a page load). The worker carries its own policy
-  (`mapWorkerPolicy`). Without JavaScript the map's area stays empty and the pages read the same.
+  `/sitemap-cities.xml` lists them, and the landing's `sitemap-index.xml` names it (`customSitemaps`). Cached 5 minutes.
+  These two pages are the map on the web (`layout({ map })`): it fills the window and the page sits in a panel beside it
+  (a sheet over it on a phone). The map (`map/city-map.ts`, built by `buildPages` into `/maps/` beside MapLibre's module,
+  worker and stylesheet from npm) draws every public spot (`/cities/pins.json`, from `GET /v1/spot-pins`) on OpenFreeMap's
+  tiles and frames the page's own (`data-pins`: a city's `/cities/<slug>/pins.json`, from its guide: name, kind, cover,
+  obstacles and point). A pin or a spot's link shows the spot as a card in the panel; links between `/cities` and a city
+  swap the panel in place and move the map (anything else, or a failure, is a page load). Only these pages load it and
+  widen their policy (`mapPolicy`), and the worker carries its own (`mapWorkerPolicy`). Without JavaScript the map's area
+  stays empty and the lists remain.
   `_redirects` sends `/index.html` and the documents' `.html` and trailing-slash forms with 301; the assets' own
   `html_handling` redirects are 307 and can't be changed.
-- `apps/web/scripts/share-images.ts` — renders every share image from HTML in headless Chrome, then `sips` (so on a Mac, in the system font like the site): the home page's (`apps/web/site/share/home.jpg`, 1800 × 945: 1.5× keeps it under WhatsApp's ~300 KB preview limit) and the READMEs' header (`.github/assets/hero.jpg`; pass the iOS repo's path as an extra output) as one composition (the headline and lede, the app's map on a phone, four spots), the other pages' cards (`site/share/<name>.jpg`) and the spot card's parts at 1× (`site/share/spot-card/`; a test checks their sizes against the layout). Run the script and commit the images that changed (the others re-encode with different bytes; leave them).
+- `apps/web/scripts/share-images.ts` — renders every share image from HTML in headless Chrome, then `sips` (so on a Mac, in the system font like the site): the home page's (`apps/web/site/share/home.jpg`, 1800 × 945: 1.5× keeps it under WhatsApp's ~300 KB preview limit) and the READMEs' header (`.github/assets/hero.jpg`; pass the iOS repo's path as an extra output) from the built landing page as one composition (the hero without its badges, notes placed clear of the spots), the other pages' cards (`site/share/<name>.jpg`) and the spot card's parts at 1× (`site/share/spot-card/`; a test checks their sizes against the layout). Run `bun run build` first (it needs only the landing's `.site`), then the script, and commit the images that changed.
 - `packages/db` — Drizzle schema, SQL migrations, the connection helper, the migration runner.
 - `docker-compose.yml` — local Postgres 18 + PostGIS 3.6 on port 54330 (project name `openskatemap`).
 
@@ -61,6 +63,7 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
 | Regenerate the spec | `bun run openapi` (commit `apps/api/openapi.json`) |
 | New migration | edit `packages/db/src/schema/*`, `bun run db:generate`; hand-written SQL: `bunx drizzle-kit generate --custom --name <name>` in `packages/db` |
 | Website locally | `bun run --filter @openskatemap/web dev` (builds `.pages`, then `wrangler dev` serves the Worker and every page) |
+| Landing page locally | `bun run --filter @openskatemap/landing dev` (Astro with hot reload on port 4321, reachable from a phone on the same network) |
 | Local sample data | `bun run --filter @openskatemap/api seed:local` (localhost only): London and Barcelona, eight public spots, an admin rider; prints a session token |
 | Add or resize a city | `DATABASE_URL=... bun run --filter @openskatemap/api create-city --slug london --name London --country GB --bbox=-0.51,51.28,0.33,51.69 --wikidata Q84` (`--wikidata` fills its names; without it a resize keeps them) |
 | File spots outside every city | `DATABASE_URL=... bun run --filter @openskatemap/api file-cityless-spots`: `fileSpot()` for every published public spot without a city (retries, backfills), one Nominatim request a second at most |
@@ -735,7 +738,7 @@ counts once a month); past that, new variants fail with error 9422 while variant
 ## Website and legal texts
 
 - The app links to `https://openskatemap.app/terms` and `/privacy` (sign-in screen); those paths are a contract.
-- **Photos** on the site and in the README header are real and CC0 or CC BY, each recorded (author, licence, Commons page) in the `credits.json` beside it: `site/assets/{spots,screens}`, `.github/assets`. A CC BY photo must also be credited on the page that shows it (none is used now). `NOTICE.md` lists every asset the code licence doesn't cover, with its terms.
+- **Photos** on the site and in the README header are real and CC0 or CC BY, each recorded (author, licence, Commons page) in the `credits.json` beside it: `landing/assets/{street,spots,screens}`, `.github/assets`. A CC BY photo is also credited on the page, whose footer renders `street/credits.json`. `NOTICE.md` lists every asset the code licence doesn't cover, with its terms.
 - Share cards stay under ~300 KB (WhatsApp drops larger previews).
 - **What a spot link shows anyone** is the spot's name, kind, city and cover photo (Ertem's decision, 2026-10-10;
   `privacy.md` → Who sees what, `terms.md` → licence); a city page adds what's there to skate. Never its location, address, description, credits or who
@@ -759,7 +762,7 @@ They live in `.agents/skills/` (Codex reads it directly); `.claude/skills/<name>
 | `better-auth-best-practices`, `create-auth`, `better-auth-security-best-practices` | Better Auth config, sessions, plugins, secrets, trusted origins, rate limits |
 | `planetscale-pscale-cli-automation`, `planetscale-postgres-safety-review` | Driving `pscale` headless; roles, `pg_strict`, backups/PITR, Traffic Control |
 | `hono` | Hono APIs, routing, middleware, testing |
-| `astro`, `motion` | Unused since the website stopped using Astro; Motion, if an animation ever needs it |
+| `astro`, `motion` | The website's Astro build; Motion, if an animation ever needs it (the page itself uses none) |
 | `posthog-best-practices` (installed with `posthog-cli api skill install`, not in `skills-lock.json`) | PostHog: events, identify, privacy, data collection |
 
 **This file wins over a skill.** The skills assume npm, `npx` and Wrangler; here it is bun, `bun x` and the `cf`

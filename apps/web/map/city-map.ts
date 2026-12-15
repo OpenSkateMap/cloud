@@ -1,4 +1,4 @@
-// The map behind the home and city pages: MapLibre from our own origin with OpenFreeMap's tiles. It draws every public
+// The map behind the cities index and the city pages: MapLibre from our own origin with OpenFreeMap's tiles. It draws every public
 // spot, shows the one picked as a card in the page's panel, and moves between these pages without leaving the map.
 import type { Map as MapLibreMap, PaddingOptions } from "maplibre-gl";
 import type { PinFeature, Pins } from "./pins.ts";
@@ -7,7 +7,7 @@ import { openFreeMapStyle, pinsBounds, showSpots } from "./spot-layer.ts";
 type Library = typeof import("maplibre-gl");
 
 const allPinsPath = "/cities/pins.json";
-const mapPagePath = /^\/(?:cities(?:\/[a-z0-9-]{1,64})?)?$/;
+const mapPagePath = /^\/cities(?:\/[a-z0-9-]{1,64})?$/;
 const spotPagePath = /^\/spots\/([\w-]{1,64})$/;
 const wide = matchMedia("(min-width: 760px)");
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

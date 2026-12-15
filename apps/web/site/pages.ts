@@ -1,54 +1,32 @@
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
-import sharp from "sharp";
-import { homePage } from "../src/cities.ts";
-import { citySitemapPath } from "../src/city-routes.ts";
 import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.ts";
 import { cardFonts } from "./fonts.ts";
-import { appStoreLink, homePolicy, layout, mapWorkerPolicy, securityHeaders } from "./layout.ts";
+import { appStoreLink, landingPolicy, layout, mapWorkerPolicy, securityHeaders, shareTags } from "./layout.ts";
 import { documents } from "./documents.ts";
-import { faqs, features, home as homeCopy, iconFile, screenFile, screens, screenWidths } from "./home.ts";
+import { faqs, home as homeCopy } from "./home.ts";
 import { contactText, site } from "./site.ts";
 
 const contentDirectory = path.join(import.meta.dirname, "../content");
 const fontDirectory = path.join(import.meta.dirname, "../fonts");
-const assetDirectory = path.join(import.meta.dirname, "assets");
-const publicDirectory = path.join(import.meta.dirname, "public");
 
-/** The map behind the pages: our module, and MapLibre's module, worker and stylesheet beside it, all from our own origin. */
-export const mapFiles = { script: "maps/city-map.js", analytics: "maps/analytics.js", library: "maps/maplibre-gl.mjs", worker: "maps/maplibre-gl-worker.mjs", stylesheet: "maps/maplibre-gl.css" } as const;
-
-async function script(entry: string) {
-  const built = await Bun.build({ entrypoints: [path.join(import.meta.dirname, "../map", entry)], target: "browser", format: "esm", minify: true });
-  const [output] = built.outputs;
-  if (!built.success || !output || built.outputs.length !== 1) throw new AggregateError(built.logs, `${entry} didn't build`);
-  return output.text();
-}
+/** The city pages' map: our module, and MapLibre's module, worker and stylesheet beside it, all from our own origin. */
+export const mapFiles = { script: "maps/city-map.js", library: "maps/maplibre-gl.mjs", worker: "maps/maplibre-gl-worker.mjs", stylesheet: "maps/maplibre-gl.css" } as const;
 
 async function mapAssets() {
+  const built = await Bun.build({ entrypoints: [path.join(import.meta.dirname, "../map/city-map.ts")], target: "browser", format: "esm", minify: true });
+  const [script] = built.outputs;
+  if (!built.success || !script) throw new AggregateError(built.logs, "The map's script didn't build");
   const library = (file: string) => readFile(fileURLToPath(import.meta.resolve(`maplibre-gl/dist/${file}`)));
   return {
-    [mapFiles.script]: await script("city-map.ts"),
-    [mapFiles.analytics]: await script("analytics.ts"),
+    [mapFiles.script]: await script.text(),
     [mapFiles.library]: new Uint8Array(await library("maplibre-gl.mjs")),
     [mapFiles.worker]: new Uint8Array(await library("maplibre-gl-worker.mjs")),
     [mapFiles.stylesheet]: new Uint8Array(await library("maplibre-gl.css")),
   };
 }
-
-async function media() {
-  const webp = async (file: string, width: number) => new Uint8Array(await sharp(path.join(assetDirectory, file)).resize({ width }).webp({ quality: 78 }).toBuffer());
-  const shots = await Promise.all(screens.flatMap(({ name }) => screenWidths.map(async (width) => [screenFile(name, width), await webp(`screens/${name}.png`, width)] as const)));
-  return Object.fromEntries([...shots, [iconFile, await webp("icons/simple.png", 96)] as const]);
-}
-
-const urlset = (tag: "urlset" | "sitemapindex", item: "url" | "sitemap", urls: readonly string[]) => `<?xml version="1.0" encoding="UTF-8"?>
-<${tag} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((url) => `<${item}><loc>${url}</loc></${item}>`).join("\n")}
-</${tag}>
-`;
 
 const headerLines = (headers: Record<string, string>) =>
   Object.entries(headers)
@@ -74,9 +52,13 @@ Allow: /
 Sitemap: ${site.origin}/sitemap-index.xml
 `;
 
-export async function buildPages(directory: string, options: { contact?: string } = {}) {
+function withShareTags(html: string, card: { url: string; alt: string }) {
+  if (!html.includes("</head>")) throw new Error("The landing page has no </head> to put its share tags in");
+  return html.replace("</head>", `${shareTags({ title: homeCopy.title, description: homeCopy.description, card, url: `${site.origin}/` })}\n<link rel="alternate" type="text/markdown" href="/index.md">\n</head>`);
+}
+
+export async function buildPages(directory: string, options: { home: string; contact?: string }) {
   const contact = options.contact ?? site.contact;
-  await mkdir(path.join(directory, "media"), { recursive: true });
   await rm(path.join(directory, "cards"), { recursive: true, force: true });
   await mkdir(path.join(directory, "cards/spot"), { recursive: true });
   await mkdir(path.join(directory, "fonts"), { recursive: true });
@@ -105,14 +87,17 @@ ${documents.map((document) => `- [${document.title}](${site.origin}/${document.s
 ${faqs.map((faq) => `### ${faq.question}\n\n${faq.answer}${faq.link ? ` [${faq.link.text}](${new URL(faq.link.path, site.origin).href}).` : ""}`).join("\n\n")}
 `;
   const files: Record<string, string | Uint8Array> = {
-    "index.html": homePage(home),
-    "sitemap-index.xml": urlset("sitemapindex", "sitemap", [`${site.origin}/sitemap-0.xml`, `${site.origin}${citySitemapPath}`]),
-    "sitemap-0.xml": urlset("urlset", "url", [`${site.origin}/`, ...documents.map(({ slug }) => `${site.origin}/${slug}`)]),
+    "index.html": withShareTags(options.home, home),
     "llms.txt": llms,
     "index.md": `${llms}
 ## What it does
 
-${features.map(({ title, text }) => `- **${title}** ${text}`).join("\n")}
+- **One map of street spots.** Spots live in Instagram stories, old video parts and someone's DMs. OpenSkateMap puts them on one map, each with photos, what's there to skate and the clips filmed at it.
+- **How a spot is right now.** Locals mark a spot skateable, knobbed, busty or demolished, so you don't push across town for nothing.
+- **Checked by locals.** Every new spot and every change goes past a curator who skates that city. They approve it, fix it or turn it down, with a reason you can read.
+- **Add what's missing.** Add a spot from where you're standing, with a photo, and hear when it's on the map.
+- **Lists for every trip.** Save spots to a list and share it. Private spots stay between the people you pick.
+- **Free, no ads.** Every spot and every feature is free, and the map works offline.
 `,
     "robots.txt": robots,
     "open-in-app.js": await readFile(path.join(import.meta.dirname, "open-in-app.js"), "utf8"),
@@ -176,11 +161,13 @@ ${headerLines(securityHeaders())}
   Content-Type: text/markdown; charset=utf-8
 /
   ! Content-Security-Policy
-${headerLines({ "Content-Security-Policy": securityHeaders(homePolicy)["Content-Security-Policy"] })}
+  Content-Security-Policy: ${landingPolicy}
 /collections/*
   X-Robots-Tag: noindex
-/media/*
-  Cache-Control: public, max-age=86400
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/avatars/*
+  Cache-Control: public, max-age=31536000, immutable
 /cards/*
   Cache-Control: public, max-age=31536000, immutable
 /cards/spot/*
@@ -202,7 +189,6 @@ ${headerLines({ "Content-Security-Policy": securityHeaders(homePolicy)["Content-
 `,
     ...Object.fromEntries(spotCardParts),
     ...(await mapAssets()),
-    ...(await media()),
   };
   for (const card of [home, spot, ...texts.map((document) => document.card)]) {
     files[card.file] = card.bytes;
@@ -222,8 +208,6 @@ ${headerLines({ "Content-Security-Policy": securityHeaders(homePolicy)["Content-
       markdownTwin: `/${slug}.md`,
     });
   }
-  const icons = await readdir(publicDirectory);
-  await Promise.all(icons.map((file) => copyFile(path.join(publicDirectory, file), path.join(directory, file))));
   await Promise.all(Object.entries(files).map(([name, text]) => writeFile(path.join(directory, name), text)));
-  return [...Object.keys(files), ...icons, ...[...Object.values(cardFonts), "OFL.txt"].map((file) => `fonts/${file}`)];
+  return [...Object.keys(files), ...[...Object.values(cardFonts), "OFL.txt"].map((file) => `fonts/${file}`)];
 }

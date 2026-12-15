@@ -1,5 +1,4 @@
 import { darkPinStyles, pinStyles } from "../map/pin-styles.ts";
-import { iconFile } from "./home.ts";
 import { site } from "./site.ts";
 
 export type ShareImage = { url: string; alt: string; width?: number; height?: number };
@@ -15,7 +14,9 @@ export type PagePolicy = { imageOrigins?: readonly string[]; map?: boolean; appL
 
 /** The pages with the map behind them: their script, the tiles and the spots' photos. */
 export const mapPolicy = { map: true, imageOrigins: [site.photos] } as const satisfies PagePolicy;
-export const homePolicy = mapPolicy;
+
+// The landing page carries its own <meta> policy (Astro's security.csp hashes its inline styles); a <meta> policy can't set frame-ancestors, so the header does.
+export const landingPolicy = "frame-ancestors 'none'";
 
 export function securityHeaders(options: PagePolicy = {}) {
   const images = ["'self'", "data:", ...(options.map ? ["blob:"] : []), ...(options.imageOrigins ?? [])].join(" ");
@@ -32,7 +33,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 }
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-g9M5LCs4Pfii4IHrxfbdx+x03aL4dOAJVz+6W6FXq8c=", text: `
+export const pageStylesheet = { hash: "sha256-xkGX5nkizQ3uXkLqsNRPc8xwqD7yDd/Eu2QBaL1wcGw=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --grab: rgba(60, 60, 67, 0.3); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --edge: rgba(255, 255, 255, 0.7); --out: cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --grab: rgba(235, 235, 245, 0.3); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); --edge: rgba(255, 255, 255, 0.1); } }
 * { box-sizing: border-box; }
@@ -59,9 +60,8 @@ li { margin: 6px 0; }
 code { font: 0.85em/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
 pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: var(--fill); white-space: pre-wrap; }
 .lede { margin: 0 0 8px; font-size: 1.0625rem; line-height: 1.42; }
-.meta, .soon, .fine { color: var(--muted); }
+.meta, .soon { color: var(--muted); }
 .meta { margin: 0 0 4px; font-size: 0.9375rem; line-height: 1.35; }
-.fine { margin: 10px 0 0; font-size: 0.8125rem; text-align: center; }
 .code { margin: 16px 0 24px; font: 600 1.75rem/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; }
 .back { margin: 0; }
 .back a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin-left: -4px; color: var(--muted); font-size: 0.9375rem; font-weight: 500; text-decoration: none; }
@@ -69,34 +69,19 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .back + h1 { margin-top: 4px; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 22px; border-radius: 16px; background: var(--fg); color: var(--bg); font-weight: 600; letter-spacing: -0.01em; text-align: center; text-decoration: none; }
 .button.quiet { background: var(--fill); color: var(--fg); }
-.actions { display: flex; gap: 8px; margin: 18px 0 0; }
-.actions .button { flex: 1; padding: 0 12px; }
-.actions .button:first-child { flex: 2; }
 .label { margin: 30px 0 0; padding: 0 0 8px; border-bottom: 1px solid var(--rule); color: var(--muted); font-size: 0.9375rem; font-weight: 600; letter-spacing: 0; }
-.places, .spots, .facts { list-style: none; margin: 0; padding: 0; }
+.places, .spots { list-style: none; margin: 0; padding: 0; }
 .places li, .spots li { margin: 0; }
 .places a { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; min-height: 58px; margin: 0 -10px; padding: 9px 10px; border-radius: 14px; text-decoration: none; }
 .places li + li { box-shadow: 0 -1px 0 var(--rule); }
 .places b { grid-column: 1; font-weight: 500; line-height: 1.25; }
 .places span { grid-column: 1; color: var(--muted); font-size: 0.875rem; line-height: 1.3; }
 .places a::after { content: ""; grid-area: 1 / 2 / span 2; width: 8px; height: 8px; margin-right: 3px; border: solid var(--grab); border-width: 2px 2px 0 0; rotate: 45deg; }
-.all { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 0.9375rem; font-weight: 500; text-decoration: none; }
 .spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 12px; margin: 16px 0 0; }
 .spots a { display: block; text-decoration: none; }
 .spots img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; margin: 0 0 8px; border-radius: 18px; background: var(--fill); }
 .spots b { display: block; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
 .spots span { display: block; margin-top: 2px; color: var(--muted); font-size: 0.8125rem; line-height: 1.3; }
-.shots { display: flex; gap: 10px; margin: 14px -20px 0; padding: 0 20px 6px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; }
-.shots img { flex: none; width: 138px; height: 300px; border-radius: 22px; box-shadow: 0 0 0 1px var(--rule); scroll-snap-align: start; background: var(--fill); }
-.facts li { margin: 0; padding: 12px 0; font-size: 0.9375rem; line-height: 1.42; color: var(--muted); }
-.facts li + li { border-top: 1px solid var(--rule); }
-.facts b { display: block; margin-bottom: 1px; color: var(--fg); font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
-.faq details + details { border-top: 1px solid var(--rule); }
-.faq summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 0; font-weight: 500; line-height: 1.3; cursor: pointer; list-style: none; }
-.faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0; border: solid var(--grab); border-width: 0 2px 2px 0; rotate: 45deg; }
-.faq details[open] summary::after { margin-top: 4px; rotate: 225deg; }
-.faq p { margin: 0 0 14px; color: var(--muted); font-size: 0.9375rem; line-height: 1.42; }
 .cta { margin: 30px 0 0; padding: 18px; border-radius: 20px; background: var(--fill); }
 .cta h2 { margin: 0 0 4px; font-size: 1.0625rem; }
 .cta p { color: var(--muted); font-size: 0.9375rem; line-height: 1.4; }
@@ -105,7 +90,6 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 footer { padding-top: 16px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 footer nav { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 footer nav a { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; }
-footer p { margin: 10px 0 0; }
 .spot-page { display: flex; flex-direction: column; max-width: 640px; min-height: 100svh; }
 .spot-page footer { margin-top: auto; }
 .spot { padding: 28px 0; }
@@ -124,7 +108,6 @@ footer p { margin: 10px 0 0; }
 .app .sheet::before { content: ""; position: absolute; z-index: 3; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--grab); }
 .app .bar { position: sticky; top: 0; z-index: 2; margin: 0 -20px; padding: 12px 20px 0; border-radius: 26px 26px 0 0; background: var(--bg); }
 .app h1 { margin-top: 10px; }
-.hero h1 { margin: 12px 0 8px; font-size: 2.125rem; line-height: 1.06; letter-spacing: -0.028em; }
 .place { position: relative; padding: 6px 0 4px; }
 .place img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 22px; background: var(--fill); }
 .place h2 { margin: 16px 44px 2px 0; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.02em; }
@@ -164,7 +147,7 @@ footer p { margin: 10px 0 0; }
   .places a:hover, .place .close:hover { background: var(--fill); }
   .button:hover { opacity: 0.88; }
   .get:hover span { background: var(--press); }
-  .more:hover, .all:hover, .back a:hover, footer a:hover { color: var(--fg); }
+  .more:hover, .back a:hover, footer a:hover { color: var(--fg); }
   .spots a:hover b { text-decoration: underline; text-underline-offset: 3px; }
 }
 .places a:active, .get:active span { background: var(--press); }
@@ -173,7 +156,6 @@ footer p { margin: 10px 0 0; }
   .button, .get span, .place .close, .spots img { transition: transform 140ms var(--out), opacity 120ms ease, background-color 120ms ease; }
   .button:active, .get:active span, .place .close:active { transform: scale(0.97); }
   .spots a:active img { transform: scale(0.98); }
-  .faq summary::after { transition: rotate 200ms var(--out), margin 200ms var(--out); }
   .map .pin { transition: width 180ms var(--out), height 180ms var(--out), box-shadow 180ms ease; }
   .place { transition: opacity 220ms var(--out), translate 220ms var(--out); }
   @starting-style { .place { opacity: 0; translate: 0 10px; } }
@@ -239,8 +221,6 @@ export function layout(options: {
   jsonLd?: object;
   /** The map behind the page, drawing the pins at this path. */
   map?: string;
-  analytics?: boolean;
-  footnote?: string;
   spot?: { city: string | null; slug: string | null | undefined };
 }) {
   const { spot } = options;
@@ -252,7 +232,7 @@ export function layout(options: {
   const alternate = options.markdownTwin
     ? `<link rel="alternate" type="text/markdown" href="${options.markdownTwin}">`
     : "";
-  const scripts = [options.map ? '<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script type="module" src="/maps/city-map.js"></script>' : "", options.analytics ? '<script type="module" src="/maps/analytics.js"></script>' : ""].filter(Boolean).join("\n");
+  const scripts = options.map ? '<link rel="stylesheet" href="/maps/maplibre-gl.css">\n<script type="module" src="/maps/city-map.js"></script>' : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -268,15 +248,14 @@ ${scripts ? `${scripts}\n` : ""}<style>${pageStylesheet.text}</style>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" href="/favicon.png" sizes="96x96">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="sitemap" href="/sitemap-index.xml">
 </head>
 <body${options.map ? ' class="app"' : ""}>
 ${options.map ? `<div class="map" id="map" data-pins="${escapeHTML(options.map)}"></div>\n` : ""}<div class="sheet${spot ? " spot-page" : ""}">
-<header class="bar"><a class="brand" href="/"><img src="/${iconFile}" width="28" height="28" alt="">${site.name}</a>${aside}</header>
+<header class="bar"><a class="brand" href="/"><img src="/apple-touch-icon.png" width="28" height="28" alt="">${site.name}</a>${aside}</header>
 <main id="panel">
 ${options.body}
 </main>
-<footer><nav aria-label="Footer">${footerLinks.map(([path, text]) => `<a href="${path}">${text}</a>`).join("")}</nav>${options.footnote ? `<p>${options.footnote}</p>` : ""}</footer>
+<footer><nav aria-label="Footer">${footerLinks.map(([path, text]) => `<a href="${path}">${text}</a>`).join("")}</nav></footer>
 </div>
 </body>
 </html>

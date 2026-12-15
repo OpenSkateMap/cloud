@@ -153,42 +153,14 @@ describe("the site's Worker", () => {
     expect(await markdown.text()).toBe("asset /terms.md");
     expect(markdown.headers.get("vary")).toBe("Accept");
     for (const accept of ["text/html", "*/*", "text/markdown;q=0.5, text/html"]) {
-      const html = await handle(new Request("https://openskatemap.app/support", { headers: { Accept: accept } }), env, context());
-      expect(await html.text()).toBe("asset /support");
+      const html = await handle(new Request("https://openskatemap.app/", { headers: { Accept: accept } }), env, context());
+      expect(await html.text()).toBe("asset /");
       expect(html.headers.get("vary")).toBe("Accept");
     }
-    const twin = await handle(new Request("https://openskatemap.app/", { headers: { Accept: "text/markdown" } }), env, context());
-    expect(await twin.text()).toBe("asset /index.md");
     expect(await (await handle(new Request("https://openskatemap.app/favicon.ico", { headers: { Accept: "text/markdown" } }), env, context())).text()).toBe("asset /favicon.ico");
-  });
-
-  test("the home page carries its busiest cities under the map's policy; without the API it stands without them, unkept", async () => {
-    const cities: CityGuideSummary[] = [
-      { slug: "paris", name: "Paris", countryCode: "FR", spotCount: 1 },
-      { slug: "london", name: "London", countryCode: "GB", spotCount: 2 },
-    ];
-    const page = "<main><!-- cities --></main>";
-    const assets = { fetch: async () => new Response(page, { headers: { "Content-Security-Policy": "default-src 'none'" } }) };
-    const { env } = fakes({}, { cities });
-    const cache = memoryCache();
-    const waiting = context();
-    const home = await createHandler({ cache })(new Request("https://openskatemap.app/?ref=x", { headers: { Accept: "text/html" } }), { ...env, ASSETS: assets }, waiting);
-    await waiting.settle();
-    const html = await home.text();
-    expect(html).not.toContain("<!-- cities -->");
-    expect(html.indexOf("/cities/london")).toBeLessThan(html.indexOf("/cities/paris"));
-    expect(html).toContain('<a class="all" href="/cities">All cities</a>');
-    expect(home.headers.get("content-security-policy")).toContain("script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
-    expect(home.headers.get("x-robots-tag")).toBeNull();
-    expect(home.headers.get("vary")).toBe("Accept");
-    expect(cache.entries.has("https://openskatemap.app/")).toBe(true);
-
-    const { env: down } = fakes({}, { cities: "error" });
-    const quiet = memoryCache();
-    const bare = await createHandler({ cache: quiet })(new Request("https://openskatemap.app/"), { ...down, ASSETS: assets }, waiting);
-    await waiting.settle();
-    expect(await bare.text()).toBe("<main></main>");
-    expect(quiet.entries.size).toBe(0);
+    const strict = { ...env, ASSETS: { fetch: async () => new Response("<html>", { headers: { "Content-Security-Policy": "default-src 'none'" } }) } };
+    const home = await handle(new Request("https://openskatemap.app/"), strict, context());
+    expect(home.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
   });
 
   test("a spot page shows the cover and reserves the share card for previews", async () => {

@@ -361,14 +361,14 @@ describe("the site's Worker", () => {
     const policy = response.headers.get("content-security-policy") ?? "";
     expect(policy).toContain("img-src 'self' data: blob: https://images.openskatemap.app; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
     expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
-    expect(html).toMatch(/<header class="cover">\n<img src="[^"]*width=720[^"]*photos\/cover\.jpg" width="720" height="540" fetchpriority="high" alt="Southbank Undercroft">\n<p class="back"><a href="\/cities"><svg.*?<\/svg><span>Cities<\/span><\/a><\/p>/);
+    expect(html).toMatch(/<p class="back"><a href="\/cities"><svg.*?<\/svg><span>Cities<\/span><\/a><\/p>\n<header class="cover art">\n<img src="\/art\/london\/1\.webp" width="360" height="360" alt="">/);
     expect(html).toContain('<p class="meta">2 spots · United Kingdom</p>');
     expect(html).toContain('</div>\n<div class="map" id="map" data-pins="/cities/london/pins.json"></div>\n</body>');
     expect(html).toContain('<link rel="modulepreload" href="/maps/maplibre-gl.mjs">');
     expect(html).toContain('<script type="module" src="/maps/city-map.js"></script>');
     expect(html).toContain("<title>London Skate Spots: Street Spots Map | OpenSkateMap</title>");
     expect(html).toContain('<link rel="canonical" href="https://openskatemap.app/cities/london">');
-    expect(html).toContain("<h1>Skate spots in London</h1>");
+    expect(html).toContain("<h1><span>Skate spots in</span> London</h1>");
     expect(html).not.toContain('name="robots"');
     expect(html).toContain(`<a href="/spots/${card.id}"><img class="thumb" src="https://images.openskatemap.app/cdn-cgi/image/width=96,fit=cover,format=auto/photos/cover.jpg"`);
     expect(html).toMatch(/<a href="\/spots\/bare"><span class="thumb" data-kind="street"><svg/);
@@ -385,7 +385,9 @@ describe("the site's Worker", () => {
 
   test("a city with an artwork opens on its name among the things it's known for; one without any photo, on its title alone", async () => {
     const bare = { ...guide, slug: "oslo", name: "Oslo", spots: guide.spots.filter((spot) => !spot.cover) };
-    const { env } = fakes({}, { guides: [{ ...guide, slug: "istanbul", name: "Istanbul" }, bare] });
+    const { env } = fakes({}, { guides: [{ ...guide, slug: "istanbul", name: "Istanbul" }, { ...guide, slug: "bergen", name: "Bergen" }, bare] });
+    const withPhoto = await (await createHandler()(new Request("https://openskatemap.app/cities/bergen"), env, context())).text();
+    expect(withPhoto).toMatch(/<header class="cover">\n<img src="[^"]*width=720[^"]*photos\/cover\.jpg" width="720" height="540" fetchpriority="high" alt="Southbank Undercroft">/);
     const drawn = await (await createHandler()(new Request("https://openskatemap.app/cities/istanbul"), env, context())).text();
     expect(drawn).toContain('<header class="cover art">\n<img src="/art/istanbul/1.webp" width="360" height="360" alt="">');
     expect(drawn.match(/<img src="\/art\/istanbul\/\d\.webp"/g)).toHaveLength(6);

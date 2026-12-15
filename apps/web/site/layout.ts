@@ -36,7 +36,7 @@ export function securityHeaders(options: PagePolicy = {}) {
 const kindTiles = (pins: string) => pins.split("\n").filter((rule) => rule.includes('.pin[data-kind="')).join("\n").replaceAll(".pin[", ".thumb[");
 
 // The pages inline this stylesheet; its hash is their whole style-src (a test keeps it in step with the text).
-export const pageStylesheet = { hash: "sha256-FhETrR3ZDwAZC0NX3Xqt5Jghx05J2avqHml8gs9hqfc=", text: `
+export const pageStylesheet = { hash: "sha256-HBeWo13YnYumeMFw+rxMrRo7EA2ylhWS1K13I4Ecnpg=", text: `
 :root { color-scheme: light dark; --bg: #fff; --fg: #000; --muted: #6e6e73; --fill: rgba(118, 118, 128, 0.12); --press: rgba(118, 118, 128, 0.2); --rule: rgba(60, 60, 67, 0.14); --land: #f2efe9; --glass: rgba(255, 255, 255, 0.82); --out: cubic-bezier(0.23, 1, 0.32, 1); }
 @media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #fff; --muted: #98989f; --fill: rgba(118, 118, 128, 0.24); --press: rgba(118, 118, 128, 0.36); --rule: rgba(84, 84, 88, 0.6); --land: #0c0c0c; --glass: rgba(30, 30, 32, 0.8); } }
 * { box-sizing: border-box; }
@@ -95,10 +95,10 @@ pre { margin: 12px 0 16px; padding: 12px 16px; border-radius: 14px; background: 
 .art::after { display: none; }
 .art img { position: absolute; width: 27%; aspect-ratio: 1; object-fit: contain; }
 .art img:nth-of-type(1) { top: -3%; left: -3%; rotate: -9deg; }
-.art img:nth-of-type(2) { top: -8%; left: 37%; rotate: 5deg; }
+.art img:nth-of-type(2) { top: -11%; left: 37%; rotate: 5deg; }
 .art img:nth-of-type(3) { top: -2%; right: -3%; rotate: 10deg; }
 .art img:nth-of-type(4) { bottom: -4%; left: -2%; rotate: 7deg; }
-.art img:nth-of-type(5) { bottom: -9%; left: 36%; rotate: -4deg; }
+.art img:nth-of-type(5) { bottom: -14%; left: 36%; rotate: -4deg; }
 .art img:nth-of-type(6) { right: -3%; bottom: -3%; rotate: -8deg; }
 .art .title { inset: 0; display: grid; align-content: center; justify-items: center; padding: 0 24%; color: var(--fg); text-align: center; }
 .art h1 { line-height: 1.05; }

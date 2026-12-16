@@ -2,6 +2,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { artFile, artThings, cityArt } from "./art.ts";
 import { cardAlt, sharedCard, spotCardPartFiles, spotShareCard } from "./cards.ts";
 import { cardFonts } from "./fonts.ts";
 import { appStoreLink, landingPolicy, layout, mapWorkerPolicy, securityHeaders, shareTags } from "./layout.ts";
@@ -27,6 +28,8 @@ async function mapAssets() {
     [mapFiles.stylesheet]: new Uint8Array(await library("maplibre-gl.css")),
   };
 }
+
+const artFiles = [...cityArt].flatMap((slug) => artThings.map((thing) => artFile(slug, thing)));
 
 const headerLines = (headers: Record<string, string>) =>
   Object.entries(headers)
@@ -63,6 +66,7 @@ export async function buildPages(directory: string, options: { home: string; con
   await mkdir(path.join(directory, "cards/spot"), { recursive: true });
   await mkdir(path.join(directory, "fonts"), { recursive: true });
   await mkdir(path.join(directory, "maps"), { recursive: true });
+  for (const slug of cityArt) await mkdir(path.join(directory, "art", slug), { recursive: true });
   const [home, spot, texts, spotCardParts] = await Promise.all([
     sharedCard("home", `${site.name}: All over town. The street spots in your city on one map, with photo pins and curators' notes.`),
     sharedCard(spotShareCard.name, cardAlt(spotShareCard)),
@@ -173,6 +177,8 @@ ${headerLines(securityHeaders())}
 /cards/spot/*
   ! Cache-Control
   Cache-Control: public, max-age=604800
+/art/*
+  Cache-Control: public, max-age=86400
 /maps/*
   Cache-Control: public, max-age=3600
 /${mapFiles.worker}
@@ -189,6 +195,7 @@ ${headerLines(securityHeaders())}
 `,
     ...Object.fromEntries(spotCardParts),
     ...(await mapAssets()),
+    ...Object.fromEntries(await Promise.all(artFiles.map(async (file) => [file, new Uint8Array(await readFile(path.join(import.meta.dirname, file)))] as const))),
   };
   for (const card of [home, spot, ...texts.map((document) => document.card)]) {
     files[card.file] = card.bytes;

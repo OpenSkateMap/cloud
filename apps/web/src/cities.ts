@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { escapeHTML, layout } from "../site/layout.ts";
+import { artFile, artSize, artThings, cityArt } from "../site/art.ts";
+import { backLink, escapeHTML, layout } from "../site/layout.ts";
 import { site } from "../site/site.ts";
 import { kindTitles, spotKinds } from "../site/spot-card-layout.ts";
-import { photoURL, pinURL, type Pins } from "../map/pins.ts";
+import { type Glyph, glyphs, photoURL, pinURL, type Pins } from "../map/pins.ts";
 
 const CoverSchema = z.object({ key: z.string(), width: z.int(), height: z.int(), thumbhash: z.string() });
 
@@ -45,7 +46,7 @@ const countryName = (code: string) => {
 const spotCount = (count: number) => (count === 1 ? "1 spot" : `${count} spots`);
 
 /** The map's pins as GeoJSON, with every URL made here so the map's script only draws. */
-export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[] })[]): Pins {
+export function pinsGeoJSON(pins: readonly Pin[]): Pins {
   return {
     type: "FeatureCollection",
     features: pins.map((pin) => ({
@@ -54,7 +55,7 @@ export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[
       properties: {
         id: pin.id,
         title: pin.title,
-        meta: [kindTitles[pin.kind], pin.obstacles?.join(", ")].filter(Boolean).join(" · "),
+        meta: kindTitles[pin.kind],
         pin: pin.cover ? pinURL(pin.cover.key) : null,
         photo: pin.cover ? photoURL(pin.cover.key) : null,
         kind: pin.kind,
@@ -63,40 +64,57 @@ export function pinsGeoJSON(pins: readonly (Pin & { obstacles?: readonly string[
   };
 }
 
-const mapSection = (pinsPath: string) => `<div class="map" id="map" data-pins="${escapeHTML(pinsPath)}" hidden></div>`;
-
 const spotLine = (spot: GuideSpot) => [kindTitles[spot.kind], spot.obstacles.join(", ")].filter(Boolean).join(" · ");
 
-const installCall = `<section class="cta">
-<h2>Find them on the map</h2>
-<p>${site.name} is free on iPhone. Open a spot to see where it is and get directions.</p>
-<p><a class="button" href="${site.appStore}">Get it on the App Store</a></p>
-</section>`;
-
-function photoSpot(spot: GuideSpot & { cover: NonNullable<GuideSpot["cover"]> }) {
-  return `<li><a href="/spots/${escapeHTML(spot.id)}"><img src="${escapeHTML(photoURL(spot.cover.key))}" width="360" height="360" loading="lazy" decoding="async" alt="${escapeHTML(spot.title)}"><b>${escapeHTML(spot.title)}</b><span>${escapeHTML(spotLine(spot))}</span></a></li>`;
+function glyphSVG({ stroke, fill }: Glyph) {
+  const paths = [stroke ? `<path d="${stroke}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>` : "", fill ? `<path d="${fill}" fill="currentColor" fill-rule="evenodd"/>` : ""];
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths.join("")}</svg>`;
 }
 
-const textSpot = (spot: GuideSpot) =>
-  `<li><a href="/spots/${escapeHTML(spot.id)}"><b>${escapeHTML(spot.title)}</b><span>${escapeHTML(spotLine(spot))}</span></a></li>`;
+// One row per spot, as the app lists a collection: its photo at the map pin's size, or its kind's tile without one.
+function spotRow(spot: GuideSpot) {
+  const thumb = spot.cover
+    ? `<img class="thumb" src="${escapeHTML(pinURL(spot.cover.key))}" width="56" height="56" loading="lazy" decoding="async" alt="">`
+    : `<span class="thumb" data-kind="${spot.kind}">${glyphSVG(glyphs[spot.kind])}</span>`;
+  return `<li><a href="/spots/${escapeHTML(spot.id)}">${thumb}<span class="text"><b>${escapeHTML(spot.title)}</b><span>${escapeHTML(spotLine(spot))}</span></span></a></li>`;
+}
+
+export const allPinsPath = "/cities/pins.json";
+
+const cityRow = (city: CityGuideSummary) =>
+  `<li><a href="${cityPath(escapeHTML(city.slug))}"><b>${escapeHTML(city.name)}</b><span>${escapeHTML(`${countryName(city.countryCode)} · ${spotCount(city.spotCount)}`)}</span></a></li>`;
 
 export function cityPage(guide: CityGuide) {
   const url = `${site.origin}${cityPath(guide.slug)}`;
   const name = escapeHTML(guide.name);
-  const withPhotos = guide.spots.flatMap((spot) => (spot.cover ? [{ ...spot, cover: spot.cover }] : []));
-  const withoutPhotos = guide.spots.filter((spot) => !spot.cover);
   const count = spotCount(guide.spots.length);
-  const cover = withPhotos[0];
-  const grid = withPhotos.length > 0 ? `<ul class="spots">\n${withPhotos.map(photoSpot).join("\n")}\n</ul>` : "";
-  const list =
-    withoutPhotos.length > 0
-      ? `${withPhotos.length > 0 ? "<h2>More spots</h2>\n" : ""}<ul class="places">\n${withoutPhotos.map(textSpot).join("\n")}\n</ul>`
-      : "";
+  const cover = guide.spots.find((spot) => spot.cover);
+  const back = backLink("/cities", "Cities");
+  const meta = `<p class="meta">${escapeHTML(`${count} · ${countryName(guide.countryCode)}`)}</p>`;
+  const title = `<h1>Skate spots in ${name}</h1>\n${meta}`;
+  const head = cityArt.has(guide.slug)
+    ? `${back}
+<header class="cover art">
+${artThings.map((thing) => `<img src="/${artFile(guide.slug, thing)}" width="${artSize}" height="${artSize}" alt="">`).join("\n")}
+<div class="title">
+<h1><span>Skate spots in</span> ${name}</h1>
+${meta}
+</div>
+</header>`
+    : cover?.cover
+      ? `<header class="cover">
+<img src="${escapeHTML(photoURL(cover.cover.key))}" width="720" height="540" fetchpriority="high" alt="${escapeHTML(cover.title)}">
+${back}
+<div class="title">
+${title}
+</div>
+</header>`
+      : `${back}\n${title}`;
   return layout({
     title: `${guide.name} Skate Spots: Street Spots Map | ${site.name}`,
     description: `${count} in ${guide.name} with photos and what's there to skate. A local who skates ${guide.name} checks every one. Free on iPhone.`,
     url,
-    card: cover
+    card: cover?.cover
       ? { url: shareURL(cover.cover.key), alt: `${cover.title}, a skate spot in ${guide.name}` }
       : { url: `${site.origin}/apple-touch-icon.png`, alt: site.name, width: 180, height: 180 },
     jsonLd: {
@@ -107,14 +125,11 @@ export function cityPage(guide: CityGuide) {
       numberOfItems: guide.spots.length,
       itemListElement: guide.spots.map((spot, index) => ({ "@type": "ListItem", position: index + 1, name: spot.title, url: `${site.origin}/spots/${spot.id}` })),
     },
-    map: true,
-    body: `<p class="back"><a href="/cities">← All cities</a></p>
-<h1>Skate spots in ${name}</h1>
-<p class="meta">${escapeHTML(count)} in ${name}, ${escapeHTML(countryName(guide.countryCode))}, each checked by a local who skates the city.</p>
-${mapSection(`${cityPath(guide.slug)}/pins.json`)}
-${grid}
-${list}
-${installCall}`,
+    map: allPinsPath,
+    body: `${head}
+<ul class="list">
+${guide.spots.map(spotRow).join("\n")}
+</ul>`,
   });
 }
 
@@ -133,14 +148,12 @@ export function citiesPage(cities: CityGuideSummary[]) {
       numberOfItems: cities.length,
       itemListElement: cities.map((city, index) => ({ "@type": "ListItem", position: index + 1, name: `Skate spots in ${city.name}`, url: `${site.origin}${cityPath(city.slug)}` })),
     },
-    map: true,
-    body: `<h1>Skate spots by city</h1>
-<p class="meta">Every city on ${site.name}, each checked by a local who skates it.</p>
-${mapSection("/cities/pins.json")}
+    map: allPinsPath,
+    body: `${backLink("/", site.name)}
+<h1>Skate spots by city</h1>
 <ul class="places">
-${cities.map((city) => `<li><a href="${cityPath(escapeHTML(city.slug))}"><b>${escapeHTML(city.name)}</b><span>${escapeHTML(`${countryName(city.countryCode)} · ${spotCount(city.spotCount)}`)}</span></a></li>`).join("\n")}
-</ul>
-${installCall}`,
+${cities.map(cityRow).join("\n")}
+</ul>`,
   });
 }
 

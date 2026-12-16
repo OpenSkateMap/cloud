@@ -218,7 +218,7 @@ describe("the site's Worker", () => {
     expect(html).toContain('<p class="meta">Plaza · London</p>');
     expect(html).toContain('id="open-in-app"');
     expect(html).not.toContain('class="pin"');
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain('class="spot-cover"');
     expect(html).toContain(`<meta property="og:image" content="https://openskatemap.app/cards/spots/${card.id}/42-2.jpg">`);
     expect(response.headers.get("content-security-policy")).toContain("img-src 'self' data:;");
   });
@@ -351,7 +351,7 @@ describe("the site's Worker", () => {
     expect(draws.filter((draw) => draw.kind === "text").at(-1)?.label).toBe("text:Plaza");
   });
 
-  test("a city page lists its spots with photos first, links each, and can be indexed", async () => {
+  test("a city page opens on a spot's photo, lists every spot the same way, links each, and can be indexed", async () => {
     const { env, apiCalls } = fakes({}, { guides: [guide] });
     const response = await createHandler()(new Request("https://openskatemap.app/cities/london", visitor), env, context());
     const html = await response.text();
@@ -361,14 +361,17 @@ describe("the site's Worker", () => {
     const policy = response.headers.get("content-security-policy") ?? "";
     expect(policy).toContain("img-src 'self' data: blob: https://images.openskatemap.app; script-src 'self'; worker-src 'self'; connect-src 'self' https://tiles.openfreemap.org;");
     expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
-    expect(html).toContain('<p class="back"><a href="/cities">← All cities</a></p>');
-    expect(html).toContain('<div class="map" id="map" data-pins="/cities/london/pins.json" hidden></div>');
+    expect(html).toMatch(/<p class="back"><a href="\/cities"><svg.*?<\/svg><span>Cities<\/span><\/a><\/p>\n<header class="cover art">\n<img src="\/art\/london\/1\.webp" width="360" height="360" alt="">/);
+    expect(html).toContain('<p class="meta">2 spots · United Kingdom</p>');
+    expect(html).toContain('</div>\n<div class="map" id="map" data-pins="/cities/pins.json"></div>\n</body>');
+    expect(html).toContain('<link rel="modulepreload" href="/maps/maplibre-gl.mjs">');
     expect(html).toContain('<script type="module" src="/maps/city-map.js"></script>');
     expect(html).toContain("<title>London Skate Spots: Street Spots Map | OpenSkateMap</title>");
     expect(html).toContain('<link rel="canonical" href="https://openskatemap.app/cities/london">');
-    expect(html).toContain("<h1>Skate spots in London</h1>");
+    expect(html).toContain("<h1><span>Skate spots in</span> London</h1>");
     expect(html).not.toContain('name="robots"');
-    expect(html).toContain(`<a href="/spots/${card.id}"><img src="https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg"`);
+    expect(html).toContain(`<a href="/spots/${card.id}"><img class="thumb" src="https://images.openskatemap.app/cdn-cgi/image/width=96,fit=cover,format=auto/photos/cover.jpg"`);
+    expect(html).toMatch(/<a href="\/spots\/bare"><span class="thumb" data-kind="street"><svg/);
     expect(html).toContain("<span>Plaza · ledges, banks</span>");
     expect(html).toContain("Stockwell &lt;Bench&gt;");
     expect(html.indexOf("Southbank Undercroft")).toBeLessThan(html.indexOf("Stockwell"));
@@ -380,28 +383,40 @@ describe("the site's Worker", () => {
     expect(apiCalls[0]?.headers.get("cf-connecting-ip")).toBe("203.0.113.7");
   });
 
-  test("the map's pins are GeoJSON with every URL made by the Worker; a city's, or every public spot's", async () => {
+  test("a city with an artwork opens on its name among the things it's known for; one without any photo, on its title alone", async () => {
+    const bare = { ...guide, slug: "oslo", name: "Oslo", spots: guide.spots.filter((spot) => !spot.cover) };
+    const { env } = fakes({}, { guides: [{ ...guide, slug: "istanbul", name: "Istanbul" }, { ...guide, slug: "bergen", name: "Bergen" }, bare] });
+    const withPhoto = await (await createHandler()(new Request("https://openskatemap.app/cities/bergen"), env, context())).text();
+    expect(withPhoto).toMatch(/<header class="cover">\n<img src="[^"]*width=720[^"]*photos\/cover\.jpg" width="720" height="540" fetchpriority="high" alt="Southbank Undercroft">/);
+    const drawn = await (await createHandler()(new Request("https://openskatemap.app/cities/istanbul"), env, context())).text();
+    expect(drawn).toContain('<header class="cover art">\n<img src="/art/istanbul/1.webp" width="360" height="360" alt="">');
+    expect(drawn.match(/<img src="\/art\/istanbul\/\d\.webp"/g)).toHaveLength(6);
+    expect(drawn).toContain("<h1><span>Skate spots in</span> Istanbul</h1>");
+    const plain = await (await createHandler()(new Request("https://openskatemap.app/cities/oslo"), env, context())).text();
+    expect(plain).not.toContain('class="cover');
+    expect(plain).toContain("<h1>Skate spots in Oslo</h1>");
+  });
+
+  test("the map's pins are every public spot as GeoJSON, with every URL made by the Worker", async () => {
     const { env, apiCalls } = fakes({}, { guides: [guide] });
-    const city = await createHandler()(new Request("https://openskatemap.app/cities/london/pins.json"), env, context());
-    const pins = (await city.json()) as Pins;
-    expect(city.headers.get("x-robots-tag")).toBe("noindex");
+    const response = await createHandler()(new Request("https://openskatemap.app/cities/pins.json"), env, context());
+    const pins = (await response.json()) as Pins;
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    expect(pins.features).toHaveLength(2);
     expect(pins.features[0]).toEqual({
       type: "Feature",
       geometry: { type: "Point", coordinates: [-0.1167, 51.5065] },
       properties: {
         id: card.id,
         title: "Southbank Undercroft",
-        meta: "Plaza · ledges, banks",
+        meta: "Plaza",
         pin: "https://images.openskatemap.app/cdn-cgi/image/width=96,fit=cover,format=auto/photos/cover.jpg",
         photo: "https://images.openskatemap.app/cdn-cgi/image/width=720,fit=cover,format=auto/photos/cover.jpg",
         kind: "plaza",
       },
     });
     expect(pins.features[1]?.properties).toMatchObject({ pin: null, photo: null, meta: "Street", kind: "street" });
-    const every = (await (await createHandler()(new Request("https://openskatemap.app/cities/pins.json"), env, context())).json()) as Pins;
-    expect(every.features).toHaveLength(2);
-    expect(apiCalls.map((request) => new URL(request.url).pathname)).toEqual(["/v1/city-guides/london", "/v1/spot-pins"]);
-    expect((await createHandler()(new Request("https://openskatemap.app/cities/atlantis/pins.json"), env, context())).status).toBe(404);
+    expect(apiCalls.map((request) => new URL(request.url).pathname)).toEqual(["/v1/spot-pins"]);
   });
 
   test("an unknown city is a 404; a trailing slash goes to the page's one address", async () => {

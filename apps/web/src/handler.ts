@@ -6,7 +6,7 @@ import { appStoreLink, escapeHTML, landingPolicy, layout, type ShareImage } from
 import { site } from "../site/site.ts";
 import { kindTitles, spotCardDesign, spotKinds } from "../site/spot-card-layout.ts";
 import { pageHeaders, readAPI, type WorkerEnv } from "./api.ts";
-import { cityGuidesResponse, cityPagePath, cityPageResponse, cityPinsPath, cityPinsResponse, citySitemapPath } from "./city-routes.ts";
+import { cityGuidesResponse, cityPagePath, cityPageResponse, citySitemapPath, pinsPath, pinsResponse } from "./city-routes.ts";
 import { composeSpotCard } from "./spot-card.ts";
 
 export type { WorkerEnv };
@@ -193,7 +193,7 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
     const collection = collectionPagePath.test(url.pathname);
     const image = cardPath.exec(url.pathname);
     const city = cityPagePath.exec(url.pathname);
-    const pins = cityPinsPath.exec(url.pathname);
+    const pins = url.pathname === pinsPath;
     const cityList = url.pathname === "/cities" || url.pathname === "/cities/" || url.pathname === citySitemapPath;
     if (!page && !collection && !image && !city && !pins && !cityList) return serveStatic(env, request, url);
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -210,7 +210,7 @@ export function createHandler({ cache, fetchPhoto = (url) => fetch(url, { signal
       if (page?.[1]) response = await respondToSpotPage(env, request, url, page[1]);
       else if (collection) response = await fallbackPage(env, url, "/collection", cacheSeconds.page, 200);
       else if (image) response = await respondToCard(env, request, url, image[1] ?? "", Number(image[2]), Number(image[3]), fetchPhoto);
-      else if (pins) response = await cityPinsResponse(env, pins[1], visitor);
+      else if (pins) response = await pinsResponse(env, visitor);
       else if (city?.[1]) response = await cityPageResponse(env, url, city[1], visitor);
       else response = await cityGuidesResponse(env, url, visitor);
       if (cache && /\bmax-age=[1-9]/.test(response.headers.get("Cache-Control") ?? "")) ctx.waitUntil(cache.put(key, response.clone()));

@@ -1,7 +1,7 @@
 # Notice
 
 The code in this repository is free software under the [AGPL-3.0-or-later](LICENSE). The AGPL doesn't cover
-`apps/web/landing/assets/**`, `apps/web/landing/public/*`, `apps/web/site/share/**`, `.github/assets/*` or the fonts. They keep the terms
+`apps/web/landing/assets/**`, `apps/web/landing/public/*`, `apps/web/site/share/**`, `apps/web/site/art/**`, `.github/assets/*` or the fonts. They keep the terms
 below. Paths in the tables are under `apps/web/landing/assets/` unless they say otherwise.
 
 ## All rights reserved
@@ -9,6 +9,7 @@ below. Paths in the tables are under `apps/web/landing/assets/` unless they say 
 | What | Terms |
 |---|---|
 | The OpenSkateMap name and app icon: `apps/web/landing/public/*`, `icons/simple.png`, and the icon on the share cards (`apps/web/site/share/*.jpg`, `apps/web/site/share/spot-card/base.jpg`) | © Ertem Biyik, all rights reserved |
+| City artworks: `apps/web/site/art/**` | Rendered for OpenSkateMap with an image model, © Ertem Biyik, all rights reserved |
 | App screenshots: `screens/*.png`, the screen in `.github/assets/hero.jpg` and in the home page's share image (`apps/web/site/share/home.jpg`) | The app's interface © Ertem Biyik, all rights reserved. Maps are Apple Maps imagery, © Apple and its data providers. The spot photos in them are CC0, each named in `screens/credits.json` and `.github/assets/credits.json` |
 | `street/southbank-undercroft.jpg` | Ertem Biyik's photo, all rights reserved |
 

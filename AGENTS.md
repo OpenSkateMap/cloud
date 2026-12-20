@@ -672,7 +672,7 @@ Everything that pages goes to the maintainers' alert inbox (Cloudflare notificat
   Set (2026-10-15): project **OpenSkateMap** (id 666695, its own organization, US cloud) with "Discard client IP
   data" on; the token and id are texts in `cloudflare.config.ts`, the key a Worker secret set once with `cf workers
   secrets update`.
-- PostHog's agent skill `posthog-best-practices` is in `.agents/skills` (`posthog-cli api skill install <id>`).
+- PostHog's agent skill `posthog-best-practices` is in `.agents/skills` (`hog skills add <skill>`).
 
 ## Deploying
 
@@ -766,7 +766,7 @@ They live in `.agents/skills/` (Codex reads it directly); `.claude/skills/<name>
 | `planetscale-pscale-cli-automation`, `planetscale-postgres-safety-review` | Driving `pscale` headless; roles, `pg_strict`, backups/PITR, Traffic Control |
 | `hono` | Hono APIs, routing, middleware, testing |
 | `astro`, `motion` | The website's Astro build; Motion, if an animation ever needs it (the page itself uses none) |
-| `posthog-best-practices` (installed with `posthog-cli api skill install`, not in `skills-lock.json`) | PostHog: events, identify, privacy, data collection |
+| `posthog-best-practices` (installed with `hog skills add`, not in `skills-lock.json`) | PostHog: events, identify, privacy, data collection |
 
 **This file wins over a skill.** The skills assume npm, `npx` and Wrangler; here it is bun, `bun x` and the `cf`
 CLI. A skill's "do not change without approval" rules still apply.

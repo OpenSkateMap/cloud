@@ -694,7 +694,7 @@ Worker secrets stay as they are (rotate one with `cf workers secrets update`). T
 | PlanetScale `openskatemap` (org `openskatemap`, **billed through the OpenSkateMap Cloudflare account**, `us-east`, PS-5 aarch64, branch `main`) | Postgres 18 + PostGIS 3.6.4, `pg_strict` preloaded. Create databases from Cloudflare (Hyperdrive → Create a PlanetScale database), never on a PlanetScale card |
 | Role `openskatemap_app` | The Worker's role (through Hyperdrive): read and write data, no DDL, `pg_strict` on |
 | Role `openskatemap_migrate` | Migrations only (inherits `postgres`), `pg_strict` warn. Never give it to the Worker |
-| Hyperdrive `openskatemap-db` | PlanetScale integration, connecting as `openskatemap_app`; caching off, 15 origin connections. Created from the Cloudflare dashboard, then its credentials were replaced with the app role: the integration's own role inherits `postgres`, so it was deleted |
+| Hyperdrive `openskatemap-db` | PlanetScale integration, connecting as `openskatemap_app`; caching off, 12 origin connections (BuzzKit's Hyperdrive has 5: PlanetScale's PS-5 allows 25, 3 reserved, and its own agents and migrations need the rest; 15 + 10 ran out, error 53300). Created from the Cloudflare dashboard, then its credentials were replaced with the app role: the integration's own role inherits `postgres`, so it was deleted |
 | Worker `openskatemap-api` | `api.openskatemap.app`, placement `aws:us-east-1`, `workers.dev` off |
 | Worker `openskatemap-web` | `openskatemap.app` (apex custom domain), static assets plus a Worker for `/spots/*`, `/cards/spots/*` and `/cities*`; bindings `API` (service → `openskatemap-api`), `IMAGES`; `workers.dev` off |
 | R2 `openskatemap-photos` (binding `PHOTOS`) | Photos and clips |

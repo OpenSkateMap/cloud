@@ -276,9 +276,8 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   flood guard (`ADDRESS_LIMITER`) before any database work, set above what riders behind one address would reach
   together, so made-up tokens can't hammer the session lookup.
 - **Every write is limited per account and family** (`limitWrites(family)`, keyed `<family>:<userId>`; the family names its binding),
-  so one kind of write never spends another's budget: tapping through votes can't stall the outbox. Route middleware
-  goes after the config: `authedRoute(config, ...middleware)`. Over a limit is a 429 `rate_limited` with
-  `Retry-After` (the window). A new write route picks a family; a new family needs no new binding unless its budget
+  so one kind of write never spends another's budget: tapping through votes can't stall the outbox. Over a limit is
+  a 429 `rate_limited` with `Retry-After` (the window). A new write route picks a family; a new family needs no new binding unless its budget
   differs.
 
   | Family | Routes | Binding (namespace) | Budget |
@@ -306,8 +305,8 @@ through Hyperdrive, R2 for photos and clips. The iOS app's client is generated f
   edit only when they curate both the spot's city and the one the edit puts it in (`reviewerRole`'s `fromCityId`), so
   an edit moving a spot between cities is for admins or a curator of both, and isn't in anyone else's queue. **Code owners** (Ertem, 2026-10-18): anyone decides the
   changes others suggest to a spot they added (`spot.created_by`): edits, the photos they bring, and videos, as
-  `reviewAs: "owner"` in their queue. Owners don't rate (403) and may move their own pin anywhere. Your own change to
-  your own spot goes to curators. So `/v1/review/*` needs only a signed-in account; `rateSpot` still needs `editor`.
+  `reviewAs: "owner"` in their queue. Owners may move their own pin anywhere. Your own change to
+  your own spot goes to curators. So `/v1/review/*` needs only a signed-in account.
   Every decision event records `details.as` (`curator` or `owner`).
 - **Who hears about a pending change, and when** (`src/services/notifications.ts`; curators and admins can act at any
   time, this is only the pings): a change to someone's spot asks the owner at once (`spot-changes`), the city's

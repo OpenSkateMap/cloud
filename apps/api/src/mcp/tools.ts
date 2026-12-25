@@ -154,14 +154,14 @@ export function buildMcpServer(deps: ToolDeps) {
     guarded("search_spots", async ({ query, near, radiusKm, kind, limit }) => {
       const ids =
         query !== undefined
-          ? (await searchSpots(db, { query, limit: 50, near })).map((row) => row.id)
-          : (await nearbySpots(db, near?.latitude ?? 0, near?.longitude ?? 0, radiusKm * 1000)).map((row) => row.id);
+          ? (await searchSpots(db, { query, limit: 50, near, kind })).map((row) => row.id)
+          : (await nearbySpots(db, near?.latitude ?? 0, near?.longitude ?? 0, radiusKm * 1000, kind)).map((row) => row.id);
       if (ids.length === 0) return answer({ spots: [] });
       const rows = await db
         .select(indexColumns)
         .from(spot)
         .leftJoin(spotPhoto, coverJoin)
-        .where(and(inArray(spot.id, ids), eq(spot.status, "published"), eq(spot.visibility, "public"), kind ? eq(spot.kind, kind) : undefined));
+        .where(and(inArray(spot.id, ids), eq(spot.status, "published"), eq(spot.visibility, "public")));
       const byId = new Map(rows.map((row) => [row.id, toIndexRow(row)]));
       const ranked = ids.flatMap((id) => byId.get(id) ?? []).slice(0, limit);
       const names = await cityNames(deps, ranked.map((row) => row.cityId));

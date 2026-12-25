@@ -9,6 +9,7 @@ export interface SpotSearch {
   readonly query: string;
   readonly limit: number;
   readonly near?: { readonly latitude: number; readonly longitude: number } | undefined;
+  readonly kind?: SpotIndexRow["kind"] | undefined;
 }
 
 // search_fold() leaves only letters, digits and spaces, so a word needs no LIKE escaping.
@@ -37,7 +38,7 @@ const tier = (terms: readonly SearchTerm[]) =>
 const distanceTo = ({ latitude, longitude }: NonNullable<SpotSearch["near"]>) =>
   sql`ST_DistanceSphere(${spot.location}, ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326))`;
 
-export async function searchSpots(db: Database, { query, limit, near }: SpotSearch): Promise<SpotIndexRow[]> {
+export async function searchSpots(db: Database, { query, limit, near, kind }: SpotSearch): Promise<SpotIndexRow[]> {
   return db.transaction(async (tx) => {
     const folded = await tx.execute<{ folded: string }>(sql`select search_fold(${query}) as folded`);
     const terms = searchTerms(folded.rows[0]?.folded ?? "");
@@ -54,6 +55,7 @@ export async function searchSpots(db: Database, { query, limit, near }: SpotSear
         and(
           eq(spot.status, "published"),
           eq(spot.visibility, "public"),
+          kind && eq(spot.kind, kind),
           ...terms.map((term) => or(contains(term.word), inCity(term.word), nearlyMatches(term))),
         ),
       )

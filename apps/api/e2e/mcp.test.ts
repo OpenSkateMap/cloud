@@ -277,6 +277,22 @@ describe.skipIf(!e2eUrl)("the spot map (MCP Apps)", () => {
     await (await database!).close();
   });
 
+  test("search_spots finds a kind behind 50 nearer spots of another, near a point or by name", async () => {
+    const crowd = Array.from({ length: 51 }, (_, index) => ({
+      id: `e2e-map-${tag}-crowd-${index}`,
+      title: `Crowd ${tag}`,
+      kind: index < 50 ? ("street" as const) : ("park" as const),
+      location: { latitude: -62.25 + index / 100_000, longitude: -44.75 },
+    }));
+    await db.insert(spot).values(crowd);
+    const near = { latitude: -62.25, longitude: -44.75 };
+    const found = async (where: Record<string, unknown>) =>
+      ((await result("tools/call", { name: "search_spots", arguments: { ...where, kind: "park" } })).structuredContent.spots as { id: string }[]).map((entry) => entry.id);
+    const [byPoint, byName] = [await found({ near }), await found({ query: `Crowd ${tag}`, near })];
+    await db.delete(spot).where(inArray(spot.id, crowd.map((entry) => entry.id)));
+    expect([byPoint, byName]).toEqual([[crowd[50]!.id], [crowd[50]!.id]]);
+  });
+
   test("search_spots names the map; the map is an MCP App resource allowed only OpenFreeMap and the photo host", async () => {
     const { tools } = (await result("tools/list", {})) as { tools: { name: string; _meta?: Record<string, unknown> }[] };
     const meta = (name: string) => tools.find((tool) => tool.name === name)?._meta;

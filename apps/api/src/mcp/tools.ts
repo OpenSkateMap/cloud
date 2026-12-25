@@ -10,6 +10,7 @@ import { appIconPNG } from "../lib/app-icon.ts";
 import { errorSummary } from "../lib/log.ts";
 import { track } from "../lib/posthog.ts";
 import type { PhotoCredit } from "../lib/submission-schemas.ts";
+import { VideoDraftSchema } from "../lib/video-schemas.ts";
 import { findCityAfter } from "../services/city-places.ts";
 import { notifyAfter, reviewQueueNotice, videoQueueNotice } from "../services/notifications.ts";
 import { importRemotePhoto } from "../services/remote-photos.ts";
@@ -331,7 +332,7 @@ export function buildMcpServer(deps: ToolDeps) {
       inputSchema: z.object({
         spotId: z.string().regex(/^[\w-]{1,64}$/),
         url: z.string().trim().min(1).max(500).describe("The YouTube or Instagram link"),
-        caption: z.string().trim().max(200).default("").describe("Shown under the video, e.g. who's skating"),
+        caption: VideoDraftSchema.shape.caption.describe("Shown under the video, e.g. who's skating"),
         videoId: z.uuid().optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

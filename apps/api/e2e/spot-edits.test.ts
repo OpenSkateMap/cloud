@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import { ReviewQueueSchema, SubmissionSchema } from "../src/lib/submission-schemas.ts";
-import { call, createRider, e2eUrl } from "./support.ts";
+import { deleteAccount } from "../src/services/account.ts";
+import { call, createRider, e2eUrl, photosBucket } from "./support.ts";
 
-const { city, cityEditor, photoUpload, spot, spotPhoto, submission, user } = schema;
+const { city, cityEditor, photoUpload, spot, spotPhoto, spotVideo, submission, user } = schema;
 
 const segment = (marker: number, payload: number[]) => [0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 0xff, ...payload];
 const jpeg = new Uint8Array([0xff, 0xd8, ...segment(0xc0, [8, 0x01, 0xe0, 0x02, 0x80, 1, 1, 0x11, 0]), 0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0, 0x12, 0xff, 0xd9]);
@@ -94,6 +95,51 @@ describe.skipIf(!e2eUrl)("spot edits (database)", () => {
     await db.delete(city).where(inArray(city.id, [home.id, away.id]));
     await db.delete(user).where(inArray(user.id, [adder, suggester, editor, outsider, admin].map((rider) => rider.userId)));
     await (await database!).close();
+  });
+
+  test("deleting an account while its edit or video is being approved: neither fails", async () => {
+    const holding = await openDatabase(e2eUrl!);
+    const watching = await openDatabase(e2eUrl!);
+    const location = { latitude: -80, longitude: 20 };
+    /** Resolves once this many queries wait for a lock. */
+    const waiting = async (count: number) => {
+      for (let tries = 0; tries < 150; tries += 1) {
+        const { rows } = await watching.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+        if (rows.length >= count) return;
+        await Bun.sleep(10);
+      }
+      throw new Error(`Fewer than ${count} queries waited for a lock`);
+    };
+    const outcomes: unknown[] = [];
+    for (const kind of ["edit", "video"] as const) {
+      const rider = await createRider(db, "Leaving");
+      const [first, second, sent] = [`e2e-lock-a-${rider.userId}`, `e2e-lock-b-${rider.userId}`, crypto.randomUUID()];
+      await db.insert(spot).values([first, second].map((id) => ({ id, title: "Locked", kind: "street" as const, createdBy: rider.userId, location })));
+      const row = { id: sent, spotId: second, submittedBy: rider.userId };
+      if (kind === "edit") await db.insert(submission).values({ ...row, kind: "edit_spot", changedFields: ["condition"], title: "Locked", spotKind: "street", condition: "knobbed", location });
+      else await db.insert(spotVideo).values({ ...row, provider: "youtube", externalId: sent, url: `https://youtu.be/${sent}` });
+
+      const table = kind === "edit" ? submission : spotVideo;
+      const [stored] = await db.select({ updatedAt: table.updatedAt }).from(table).where(eq(table.id, sent));
+      const seenUpdatedAt = stored!.updatedAt.toISOString();
+      // The version lock is held until the deletion and then the approval have taken what they lock before it.
+      const [deletion, approval] = await holding.db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('spot_version_seq'))`);
+        const deleting = deleteAccount(db, photosBucket, rider.userId).catch((error: unknown) => error);
+        await waiting(1);
+        const approving = call(`/v1/review/${kind === "edit" ? "" : "videos/"}${sent}/approve`, json("POST", admin, { seenUpdatedAt })).then(({ status }) => status);
+        await waiting(2);
+        return [deleting, approving] as const;
+      });
+      outcomes.push([kind, await deletion, await approval]);
+      await db.delete(submission).where(eq(submission.id, sent));
+      await db.delete(spot).where(inArray(spot.id, [first, second]));
+      await db.delete(user).where(eq(user.id, rider.userId));
+    }
+    await holding.close();
+    await watching.close();
+    // Losing its submitter changes a submission, so that reviewer is asked to reload it.
+    expect(outcomes).toEqual([["edit", true, 409], ["video", true, 200]]);
   });
 
   test("a suggestion keeps only what differs, and one that changes nothing is refused", async () => {

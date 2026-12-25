@@ -1,6 +1,6 @@
 import type { Database } from "@openskatemap/db";
-import { clipUpload, collection, photoUpload, profile, user } from "@openskatemap/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { clipUpload, collection, photoUpload, profile, spot, spotPhoto, spotVideo, submission, user } from "@openskatemap/db/schema";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { AppleTokenSettings } from "../lib/auth-settings.ts";
 import { parsePushSettings, removePushSubscriber } from "../lib/buzzkit.ts";
 import { logFailure } from "../lib/log.ts";
@@ -23,6 +23,7 @@ export async function deleteAccount(
   }
   const unusedKeys = await db.transaction(async (tx) => {
     if (stillWanted && !(await stillWanted(tx))) return undefined;
+    await lockWhatChanges(tx, userId);
     // The account's collections and profile go first, so their photos count as unused (they'd go with it anyway).
     await tx.delete(collection).where(eq(collection.ownerId, userId));
     await tx.delete(profile).where(eq(profile.userId, userId));
@@ -48,6 +49,28 @@ export async function deleteAccount(
     }
   }
   return true;
+}
+
+/**
+ * Locks the reviewed rows and spots that deleting the user changes, before the first change takes the version lock
+ * (migration 0003): a review locks its submission or video, then the spot, then that lock, and in any other order the
+ * two could wait for each other.
+ */
+async function lockWhatChanges(tx: Database, userId: string) {
+  await tx.select({ id: submission.id }).from(submission).where(or(eq(submission.submittedBy, userId), eq(submission.reviewedBy, userId))).orderBy(asc(submission.id)).for("no key update");
+  await tx.select({ id: spotVideo.id }).from(spotVideo).where(or(eq(spotVideo.submittedBy, userId), eq(spotVideo.reviewedBy, userId))).orderBy(asc(spotVideo.id)).for("no key update");
+  await tx
+    .select({ id: spot.id })
+    .from(spot)
+    .where(
+      or(
+        eq(spot.createdBy, userId),
+        eq(spot.approvedBy, userId),
+        inArray(spot.id, tx.select({ id: spotPhoto.spotId }).from(spotPhoto).where(eq(spotPhoto.uploadedBy, userId))),
+      ),
+    )
+    .orderBy(asc(spot.id))
+    .for("no key update");
 }
 
 /** The rest of an account's erasure, outside our database: its push subscriber and its analytics person. */

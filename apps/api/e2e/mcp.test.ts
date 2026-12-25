@@ -220,6 +220,12 @@ describe.skipIf(!e2eUrl)("MCP over OAuth, approved on the phone (database)", () 
       (await raw("/mcp", rpc(accessToken, "tools/call", { name: "add_video", arguments: { spotId: publishedSpot, url: "https://www.instagram.com/reel/E2eAgentClip1/" } }))).text,
     );
     expect(video.structuredContent).toMatchObject({ status: "pending" });
+    const captioned = (caption: string) =>
+      raw("/mcp", rpc(accessToken, "tools/call", { name: "add_video", arguments: { spotId: publishedSpot, videoId: video.structuredContent?.videoId, url: "https://www.instagram.com/reel/E2eAgentClip1/", caption } }));
+    expect(resultOf((await captioned("a".repeat(120))).text).structuredContent).toMatchObject({ status: "pending" });
+    const tooLong = (await captioned("a".repeat(121))).text;
+    expect(tooLong).toContain("120");
+    expect(tooLong).not.toContain("Something went wrong on our side");
     const mine = resultOf((await raw("/mcp", rpc(accessToken, "tools/call", { name: "my_contributions", arguments: {} }))).text).structuredContent as {
       submissions: unknown[];
       videos: unknown[];

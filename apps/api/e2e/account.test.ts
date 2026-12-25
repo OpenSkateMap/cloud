@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openDatabase, schema } from "@openskatemap/db";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { deleteAccount } from "../src/services/account.ts";
 import { APPLE_ACCOUNT_GRACE_DAYS, applyAppleAccountEvent, cancelAppleAccountDeletion, deleteDueAccounts } from "../src/services/apple-account-events.ts";
 import { call, createRider, e2eUrl, photosBucket } from "./support.ts";
@@ -135,6 +135,14 @@ describe.skipIf(!e2eUrl)("account (database)", () => {
     await db.update(schema.user).set({ banned: false }).where(eq(schema.user.id, userId));
     expect(status).toBe(403);
     expect(body.error?.code).toBe("forbidden");
+  });
+
+  test("a ban ending past year 9999 still holds", async () => {
+    const { db } = await database!;
+    await db.update(schema.user).set({ banned: true, banExpires: sql`'10000-01-01'::timestamp` }).where(eq(schema.user.id, userId));
+    const { status } = await call("/v1/me", { headers: bearer });
+    await db.update(schema.user).set({ banned: false, banExpires: null }).where(eq(schema.user.id, userId));
+    expect(status).toBe(403);
   });
 
   test("signing out ends the session", async () => {

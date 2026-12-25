@@ -4,9 +4,6 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { CityGuide, CityGuideSummary, SpotPin } from "../lib/spot-schemas.ts";
 import { coverJoin, indexColumns, toIndexRow } from "./spots.ts";
 
-const MAX_GUIDE_SPOTS = 500;
-const MAX_PINS = 5000;
-
 const listed = and(eq(spot.status, "published"), eq(spot.visibility, "public"));
 
 export function cityGuideSummaries(db: Database): Promise<CityGuideSummary[]> {
@@ -35,8 +32,7 @@ export async function cityGuide(db: Database, slug: string): Promise<CityGuide |
     .innerJoin(spot, and(eq(spot.cityId, city.id), listed))
     .leftJoin(spotPhoto, coverJoin)
     .where(eq(city.slug, slug))
-    .orderBy(sql`${spotPhoto.id} is null`, asc(spot.title))
-    .limit(MAX_GUIDE_SPOTS);
+    .orderBy(sql`${spotPhoto.id} is null`, asc(spot.title));
   // A city made ahead of its first spot stays hidden, as it does in the apps.
   const [first] = rows;
   if (!first) return undefined;
@@ -51,7 +47,6 @@ export async function spotPins(db: Database): Promise<SpotPin[]> {
     .from(spot)
     .leftJoin(spotPhoto, coverJoin)
     .where(listed)
-    .orderBy(asc(spot.id))
-    .limit(MAX_PINS);
+    .orderBy(asc(spot.id));
   return rows.map(toIndexRow);
 }

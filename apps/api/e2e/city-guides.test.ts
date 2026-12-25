@@ -69,6 +69,17 @@ describe.skipIf(!e2eUrl)("city guides (database)", () => {
     for (const leak of ["Ask the locals", "@local", "Guide Local", "benches"]) expect(text).not.toContain(leak);
   });
 
+  test("a big city's page and the map leave no spot out", async () => {
+    const [first, ...rest] = Array.from({ length: 5001 }, (_, index) => ({ id: id(`many-${index}`), title: "One of many", kind: "street" as const, location: inside }));
+    for (let start = 0; start < rest.length; start += 1000) await db.insert(spot).values(rest.slice(start, start + 1000));
+    await db.insert(spot).values(first!);
+    const { body: guide } = await call(`/v1/city-guides/${slug}`);
+    const { body: map } = await call("/v1/spot-pins");
+    await db.delete(spot).where(sql`${spot.id} like ${id("many-%")}`);
+    const ofMany = (list: unknown) => (list as { id: string }[]).filter((entry) => entry.id.startsWith(id("many-"))).length;
+    expect([ofMany(guide.data?.spots), ofMany(map.data?.pins)]).toEqual([5001, 5001]);
+  });
+
   test("the index lists cities with public spots and how many, never one without", async () => {
     const { status, body } = await call("/v1/city-guides");
     expect(status).toBe(200);

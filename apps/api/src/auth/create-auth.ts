@@ -64,7 +64,8 @@ export function createAuth(db: Database, settings: AuthSettings) {
     },
     // In a Worker its counters would live in Postgres; the rate-limit bindings run first instead.
     rateLimit: { enabled: false },
-    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
+    // `joins` reads the session and its user in one query.
+    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] }, database: { joins: true } },
     session: {
       // A ban or a revoked session must take effect on the very next request.
       cookieCache: { enabled: false },

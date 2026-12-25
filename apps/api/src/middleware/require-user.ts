@@ -16,7 +16,8 @@ export const requireBearer = createMiddleware<AppEnv>(async (c, next) => {
 export function isBanned(user: { readonly banned?: unknown; readonly banExpires?: unknown }, now: Date) {
   const expires =
     user.banExpires instanceof Date || typeof user.banExpires === "string" ? new Date(user.banExpires) : undefined;
-  return user.banned === true && (!expires || expires > now);
+  // A date too far ahead to parse compares false both ways, and must keep the ban.
+  return user.banned === true && !(expires && expires <= now);
 }
 
 type AuthUser = Pick<CurrentUser, "id" | "name" | "email" | "createdAt"> & { readonly role?: string | null | undefined; readonly banned?: unknown; readonly banExpires?: unknown };

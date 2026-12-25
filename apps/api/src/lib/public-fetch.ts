@@ -59,9 +59,9 @@ export interface PublicFetched {
   readonly url: string;
 }
 
-function publicUrl(raw: string): URL | undefined {
+function publicUrl(raw: string, base?: URL): URL | undefined {
   try {
-    const url = new URL(raw);
+    const url = new URL(raw, base);
     if (url.protocol !== "https:" || url.username || url.password || !isPublicHost(url.hostname)) return undefined;
     return url;
   } catch {
@@ -116,7 +116,7 @@ export async function fetchPublic(raw: string, options: PublicFetchOptions): Pro
       await response.body?.cancel();
       const location = response.headers.get("location");
       if (!location || hop >= options.maxRedirects) return err({ kind: "too_many_redirects" });
-      const next = publicUrl(new URL(location, url).href);
+      const next = publicUrl(location, url);
       if (!next) return err({ kind: "not_public", url: location });
       url = next;
       continue;
@@ -129,7 +129,12 @@ export async function fetchPublic(raw: string, options: PublicFetchOptions): Pro
       await response.body.cancel();
       return err({ kind: "too_large", maxBytes: options.maxBytes });
     }
-    const bytes = await readCapped(response.body, options.maxBytes);
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = await readCapped(response.body, options.maxBytes);
+    } catch {
+      return err({ kind: "unreachable" });
+    }
     if (!bytes) return err({ kind: "too_large", maxBytes: options.maxBytes });
     return ok({ bytes, contentType: response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "", url: url.href });
   }

@@ -22,6 +22,21 @@ describe("public URLs only", () => {
   });
 });
 
+describe("a public URL that misbehaves", () => {
+  const options = { maxBytes: 64, timeoutMs: 50, maxRedirects: 3, accept: "*/*" };
+
+  test("a redirect to an address that can't be parsed is refused", async () => {
+    const fetcher = async () => new Response(null, { status: 302, headers: { location: "https://[bad" } });
+    expect((await fetchPublic("https://photos.e2e.dev/a.jpg", { ...options, fetcher }))._unsafeUnwrapErr()).toEqual({ kind: "not_public", url: "https://[bad" });
+  });
+
+  test("a body that stalls past the timeout is unreachable", async () => {
+    const fetcher = async (_: unknown, init?: RequestInit) =>
+      new Response(new ReadableStream({ start: (stream) => init?.signal?.addEventListener("abort", () => stream.error(init.signal?.reason)) }));
+    expect((await fetchPublic("https://photos.e2e.dev/a.jpg", { ...options, fetcher }))._unsafeUnwrapErr()).toEqual({ kind: "unreachable" });
+  });
+});
+
 describe("OAuth redirects", () => {
   test("hosted agents' callbacks and loopback on any port; nothing else", () => {
     expect(isAllowedRedirect("https://claude.ai/api/mcp/auth_callback")).toBe(true);

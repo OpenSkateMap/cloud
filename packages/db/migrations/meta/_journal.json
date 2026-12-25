@@ -316,6 +316,13 @@
       "when": 1797148340575,
       "tag": "0044_test_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798184363028,
+      "tag": "0045_touch_spot_once",
+      "breakpoints": true
     }
   ]
 }

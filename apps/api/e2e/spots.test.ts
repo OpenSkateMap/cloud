@@ -83,6 +83,23 @@ describe.skipIf(!e2eUrl)("spots (database)", () => {
     expect((await versionOf(id("undercroft")))!.version).toBeGreaterThan(before);
   });
 
+  test("a statement touching many photos gives each of their spots one new version", async () => {
+    const spots = [id("many-a"), id("many-b")];
+    await db.insert(spot).values(spots.map((spotId) => ({ id: spotId, title: "Many", kind: "street" as const, location: { latitude: -80, longitude: 30 } })));
+    const photos = spots.flatMap((spotId) => [0, 1, 2].map((position) => ({ id: `${spotId}-${position}`, spotId, r2Key: `spots/${tag}/${spotId}-${position}.jpg`, width: 8, height: 8, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI", hasPermission: true, position })));
+    const mine = inArray(spotPhoto.spotId, spots);
+    const steps = [() => db.insert(spotPhoto).values(photos), () => db.update(spotPhoto).set({ credit: "@many" }).where(mine), () => db.delete(spotPhoto).where(mine)];
+    const taken: number[] = [];
+    for (const step of steps) {
+      const before = await latestVersion();
+      await step();
+      taken.push((await latestVersion()) - before);
+      for (const spotId of spots) expect((await versionOf(spotId))!.version).toBeGreaterThan(before);
+    }
+    await db.delete(spot).where(inArray(spot.id, spots));
+    expect(taken).toEqual([2, 2, 2]);
+  });
+
   test("sync pages through every change after a cursor, with removals as tombstones", async () => {
     await db.update(spot).set({ status: "removed" }).where(eq(spot.id, id("nextdoor")));
     await db.update(spot).set({ location: { latitude: 51.5063, longitude: -0.1172 } }).where(eq(spot.id, id("macba")));

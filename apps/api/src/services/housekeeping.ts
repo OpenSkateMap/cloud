@@ -3,13 +3,13 @@ import { clipUpload, photoUpload, session } from "@openskatemap/db/schema";
 import { and, inArray, lt } from "drizzle-orm";
 import { logFailure } from "../lib/log.ts";
 import { isUnusedClip } from "./clips.ts";
-import { isUnusedUpload } from "./photos.ts";
+import { isUnusedUpload, R2_DELETE_LIMIT } from "./photos.ts";
 import { sweepConnectCodes } from "./connect.ts";
 
 const DAY_MS = 86_400_000;
 const UNUSED_UPLOAD_DAYS = 7;
-// R2 deletes at most 1,000 keys a call; more waits for the next day.
-const UPLOAD_BATCH = 1000;
+// More waits for the next day.
+const UPLOAD_BATCH = R2_DELETE_LIMIT;
 
 export interface Swept {
   readonly photoKeys: readonly string[];

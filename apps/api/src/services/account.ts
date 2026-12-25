@@ -7,7 +7,7 @@ import { logFailure } from "../lib/log.ts";
 import { deletePerson, parsePersonsSettings } from "../lib/posthog.ts";
 import { revokeAppleToken } from "./apple-tokens.ts";
 import { isUnusedClip } from "./clips.ts";
-import { isUnusedUpload } from "./photos.ts";
+import { isUnusedUpload, R2_DELETE_LIMIT } from "./photos.ts";
 
 // App Review requires revoking Sign in with Apple tokens when an account is deleted.
 /** `stillWanted` runs first inside the deletion's transaction: false leaves the account as it is (and returns false). */
@@ -41,9 +41,9 @@ export async function deleteAccount(
     return [...unused, ...unusedClips].map((upload) => upload.r2Key);
   });
   if (unusedKeys === undefined) return false;
-  if (unusedKeys.length > 0) {
+  for (let start = 0; start < unusedKeys.length; start += R2_DELETE_LIMIT) {
     try {
-      await bucket.delete(unusedKeys);
+      await bucket.delete(unusedKeys.slice(start, start + R2_DELETE_LIMIT));
     } catch (error) {
       logFailure("Deleting a deleted account's unused uploads failed", error);
     }

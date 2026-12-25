@@ -100,29 +100,18 @@ const otherReportWaiting = async (db: Database, spotId: string, checkId: string)
     ),
   )) > 0;
 
-export type CheckSummary = { lastCheckedAt: string | null; checksLast30Days: number; myLastCheckedAt: string | null };
-
-export const noChecks: CheckSummary = { lastCheckedAt: null, checksLast30Days: 0, myLastCheckedAt: null };
-
 /** Each spot's confirmations, and the viewer's own last check of it (any answer). */
-export async function checkSummaries(db: Database, viewerId: string, spotIds: readonly string[]): Promise<Map<string, CheckSummary>> {
-  if (spotIds.length === 0) return new Map();
+export function checkSummaries(db: Database, viewerId: string, spotIds: readonly string[]) {
   const mine = eq(spotCheck.userId, viewerId);
   const counted = and(confirms, notByTestAccount(spotCheck.userId));
-  const rows = await db
+  return db
     .select({
       spotId: spotCheck.spotId,
-      lastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${counted})`.mapWith(spotCheck.createdAt),
-      checksLast30Days: sql<number>`count(*) filter (where ${counted} and ${spotCheck.createdAt} > now() - interval '30 days')`.mapWith(Number),
-      myLastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${mine})`.mapWith(spotCheck.createdAt),
+      lastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${counted})`.mapWith(spotCheck.createdAt).as("last_checked_at"),
+      checksLast30Days: sql<number>`count(*) filter (where ${counted} and ${spotCheck.createdAt} > now() - interval '30 days')`.mapWith(Number).as("checks_last_30_days"),
+      myLastCheckedAt: sql<Date | null>`max(${spotCheck.createdAt}) filter (where ${mine})`.mapWith(spotCheck.createdAt).as("my_last_checked_at"),
     })
     .from(spotCheck)
     .where(and(inArray(spotCheck.spotId, [...spotIds]), or(counted, mine)))
     .groupBy(spotCheck.spotId);
-  return new Map(
-    rows.map(({ spotId, lastCheckedAt, checksLast30Days, myLastCheckedAt }) => [
-      spotId,
-      { lastCheckedAt: lastCheckedAt?.toISOString() ?? null, checksLast30Days, myLastCheckedAt: myLastCheckedAt?.toISOString() ?? null },
-    ]),
-  );
 }

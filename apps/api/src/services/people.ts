@@ -37,12 +37,14 @@ export async function publicProfile(db: Database, viewerId: string, userId: stri
       x: profile.x,
       telegram: profile.telegram,
       website: profile.website,
+      blockedMe: hasBlocked(userId, viewerId),
+      blockedByMe: hasBlocked(viewerId, userId),
     })
     .from(user)
     .leftJoin(profile, eq(profile.userId, user.id))
     .leftJoin(photoUpload, eq(photoUpload.id, profile.avatarPhotoId))
     .where(eq(user.id, userId));
-  if (!person || (viewerId !== userId && (await blocks(db, userId, viewerId)))) return err(notFound);
+  if (!person || person.blockedMe) return err(notFound);
 
   const editorOf = await db
     .select({ id: city.id, name: city.name })
@@ -79,7 +81,7 @@ export async function publicProfile(db: Database, viewerId: string, userId: stri
     editorOf,
     stats: stats ?? { submitted: 0, approved: 0, cities: 0 },
     joinedAt: person.createdAt.toISOString(),
-    blockedByMe: viewerId !== userId && (await blocks(db, viewerId, userId)),
+    blockedByMe: person.blockedByMe,
   });
 }
 

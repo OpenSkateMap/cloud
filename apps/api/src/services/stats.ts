@@ -22,8 +22,7 @@ export async function contributorStats(
   const weeks = await activityWeeks(db, userId, timeZone);
   if (weeks.isErr()) return err(weeks.error);
   const points = pointsFor(await earnedBy(db, userId));
-  const { counted, thisWeek } = weeks.value;
-  const checksSent = await db.$count(spotCheck, eq(spotCheck.userId, userId));
+  const { counted, thisWeek, checksSent } = weeks.value;
   return ok({ points, ...levelFor(points), ...streakOf(counted, thisWeek), checksSent, typicalReviewHours: await typicalReviewHours() });
 }
 
@@ -89,12 +88,12 @@ const spamRejected = (status: SQL, reason: SQL, reasons: readonly string[]) =>
 
 /**
  * Weeks (Monday to Sunday in `timeZone`) with a send, kept even if it's rejected later unless as spam; a check made at a
- * spot; or a decision on someone else's change.
+ * spot; or a decision on someone else's change. `checksSent` is every check, read in the same trip.
  */
-export async function activityWeeks(db: Database, userId: string, timeZone: string): Promise<Result<{ counted: number[]; thisWeek: number }, AppError>> {
+export async function activityWeeks(db: Database, userId: string, timeZone: string): Promise<Result<{ counted: number[]; thisWeek: number; checksSent: number }, AppError>> {
   const sentAt = sql.raw("sent_at");
-  const query = db.execute<{ this_week: string; weeks: string[] }>(sql`
-    select ${weekIn(timeZone, sql`now()`)} as this_week, array(
+  const query = db.execute<{ this_week: string; checks_sent: number; weeks: string[] }>(sql`
+    select ${weekIn(timeZone, sql`now()`)} as this_week, (select count(*)::int from ${spotCheck} where ${spotCheck.userId} = ${userId}) as checks_sent, array(
       select distinct ${weekIn(timeZone, sentAt)} from (
         select ${submission.createdAt} as sent_at from ${submission}
         where ${submission.submittedBy} = ${userId} and not ${isPrivateSubmission}
@@ -117,7 +116,7 @@ export async function activityWeeks(db: Database, userId: string, timeZone: stri
   }
   const [row] = result.rows;
   if (!row) throw new Error("The weeks query returns one row");
-  return ok({ counted: row.weeks.map(weekOfDate), thisWeek: weekOfDate(row.this_week) });
+  return ok({ counted: row.weeks.map(weekOfDate), thisWeek: weekOfDate(row.this_week), checksSent: row.checks_sent });
 }
 
 // shortcut: reads every decision of the window on each call; keep a daily figure when the tables grow.

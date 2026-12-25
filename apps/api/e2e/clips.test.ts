@@ -4,6 +4,8 @@ import { type Database, openDatabase, schema } from "@openskatemap/db";
 import { asc, eq, inArray } from "drizzle-orm";
 import { cleanMp4 } from "../src/lib/mp4.ts";
 import { ClipUploadSchema, SubmissionSchema } from "../src/lib/submission-schemas.ts";
+import { saveClip } from "../src/services/clips.ts";
+import { savePhoto } from "../src/services/photos.ts";
 import { call, createRider, e2eUrl, photosBucket } from "./support.ts";
 
 const { clipUpload, photoUpload, spot, spotPhoto, submission, user } = schema;
@@ -69,6 +71,30 @@ describe.skipIf(!e2eUrl)("clips (database)", () => {
     await db.delete(photoUpload).where(inArray(photoUpload.id, made.photos));
     await db.delete(user).where(inArray(user.id, [rider, other, admin].map((each) => each.userId)));
     await (await database!).close();
+  });
+
+  /** A bucket where `during` happens while a file is being stored. */
+  const bucketWith = (during: () => Promise<unknown>) => {
+    const files = new Set<string>();
+    return { files, put: async (key: string) => (files.add(key), during()), delete: async (key: string) => files.delete(key) };
+  };
+
+  test("an upload whose row can't be saved leaves no file behind, photo or clip", async () => {
+    for (const [save, body] of [[savePhoto, jpeg], [saveClip, clip]] as const) {
+      const leaving = await createRider(db, "Leaving");
+      const bucket = bucketWith(() => db.delete(user).where(eq(user.id, leaving.userId)));
+      expect(await save(db, bucket, leaving.userId, crypto.randomUUID(), body).catch(() => "failed")).toBe("failed");
+      expect([...bucket.files]).toEqual([]);
+    }
+  });
+
+  test("an upload whose connection drops keeps its file: its row may have been saved", async () => {
+    for (const [save, body] of [[savePhoto, jpeg], [saveClip, clip]] as const) {
+      const dropped = await openDatabase(e2eUrl!);
+      const bucket = bucketWith(() => dropped.close());
+      expect(await save(dropped.db, bucket, rider.userId, crypto.randomUUID(), body).catch(() => "failed")).toBe("failed");
+      expect(bucket.files.size).toBe(1);
+    }
   });
 
   test("a clip is stored without its metadata under a random key, sized and timed by the server", async () => {

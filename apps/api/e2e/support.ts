@@ -3,7 +3,8 @@ import { type Database, schema } from "@openskatemap/db";
 import { createApp } from "../src/app.ts";
 import { bindings, executionContext } from "../test/support.ts";
 
-export const e2eUrl = process.env.E2E_DATABASE_URL;
+// `bun test --parallel` numbers its workers from 1; `{worker}` in the URL gives each one its own database.
+export const e2eUrl = process.env.E2E_DATABASE_URL?.replace("{worker}", process.env.BUN_TEST_WORKER_ID ?? "1");
 
 export const photosBucket = (() => {
   const objects = new Map<string, { bytes: Uint8Array; contentType: string | undefined }>();

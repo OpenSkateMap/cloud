@@ -11,7 +11,7 @@ import {
   spotPhoto,
   user,
 } from "@openskatemap/db/schema";
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, not, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, not, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { COLLECTION_COLORS, COLLECTION_ROLES } from "@openskatemap/db/schema";
 import { z } from "@hono/zod-openapi";
@@ -131,6 +131,7 @@ const collectionColumns = (viewerId: string) => ({
   ownerName: user.name,
   ownerUsername: profile.username,
   memberRole: memberRole(viewerId),
+  memberCount: sql<number>`(select count(*) from ${collectionMember} where ${collectionMember.collectionId} = ${collection.id})`.mapWith(Number),
   createdAt: collection.createdAt,
   updatedAt: collection.updatedAt,
 });
@@ -153,13 +154,7 @@ async function loadCollections(db: Database, viewerId: string, where: SQL | unde
     .leftJoin(spotPhoto, coverJoin)
     .where(inArray(collectionSpot.collectionId, ids))
     .orderBy(desc(collectionSpot.addedAt), desc(collectionSpot.spotId));
-  const members = await db
-    .select({ collectionId: collectionMember.collectionId, count: count() })
-    .from(collectionMember)
-    .where(inArray(collectionMember.collectionId, ids))
-    .groupBy(collectionMember.collectionId);
   const spotsByCollection = Map.groupBy(spots, (row) => row.collectionId);
-  const memberCounts = new Map(members.map((row) => [row.collectionId, row.count]));
   return rows.map(({ ownerId, ownerName, ownerUsername, memberRole: member, color, pattern, photoId, photoKey, photoThumbhash, createdAt, updatedAt, ...row }) => {
     const inside = spotsByCollection.get(row.id) ?? [];
     return {
@@ -172,7 +167,6 @@ async function loadCollections(db: Database, viewerId: string, where: SQL | unde
       role: ownerId === viewerId ? "owner" : (member ?? "guest"),
       owner: { id: ownerId, name: ownerName, username: ownerUsername },
       spotIds: inside.map((entry) => entry.spotId),
-      memberCount: memberCounts.get(row.id) ?? 0,
       cover: inside[0]?.cover ?? null,
       createdAt: createdAt.toISOString(),
       updatedAt: updatedAt.toISOString(),
@@ -276,7 +270,7 @@ export async function collectionsSnapshot(db: Database, viewer: { id: string; em
   const hash = await emailHash(viewer.email);
   const [pending] = await db
     .select({
-      favorites: sql<boolean>`exists (select 1 from ${collection} where ${collection.ownerId} = ${user.id} and ${collection.kind} = 'favorites')`,
+      favorites: sql<boolean>`exists (select 1 from ${collection} where ${collection.ownerId} = ${viewer.id} and ${collection.kind} = 'favorites')`,
       invites: sql<boolean>`exists (select 1 from ${collectionInvite} where ${unmatchedInvites(hash)})`,
     })
     .from(user)

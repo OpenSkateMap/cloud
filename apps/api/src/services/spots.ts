@@ -1,13 +1,13 @@
 import type { Database } from "@openskatemap/db";
 import { city, clipUpload, spot, spotPhoto, submission, user } from "@openskatemap/db/schema";
-import { and, asc, eq, exists, gt, inArray, max, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, max, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { City, NearbySpot, SpotCard, SpotDetails, SyncPage } from "../lib/spot-schemas.ts";
 import { canSeeSpot } from "./collections.ts";
 import { approvedVideos } from "./videos.ts";
-import { noVotes, voteTotals } from "./votes.ts";
+import { voteTotals } from "./votes.ts";
 import { hasBlocked } from "./people.ts";
-import { checkSummaries, noChecks } from "./spot-checks.ts";
+import { checkSummaries } from "./spot-checks.ts";
 
 export const indexColumns = {
   id: spot.id,
@@ -28,9 +28,6 @@ export const coverJoin = and(eq(spotPhoto.spotId, spot.id), eq(spotPhoto.positio
 export const toIndexRow = <Row extends { location: { latitude: number; longitude: number } }>({ location, ...row }: Row) => ({ ...row, ...location });
 
 export async function syncSpots(db: Database, cursor: number, limit: number): Promise<SyncPage> {
-  const [latest] = await db.select({ version: max(spot.version) }).from(spot);
-  if (cursor > (latest?.version ?? 0)) return { items: [], tombstones: [], nextCursor: 0, hasMore: false, resetRequired: true };
-
   const rows = await db
     .select({ ...indexColumns, status: spot.status })
     .from(spot)
@@ -39,6 +36,12 @@ export async function syncSpots(db: Database, cursor: number, limit: number): Pr
     .where(and(gt(spot.version, cursor), eq(spot.visibility, "public"), cursor === 0 ? eq(spot.status, "published") : undefined))
     .orderBy(asc(spot.version))
     .limit(limit + 1);
+
+  // Only a cursor nothing is above can be from before the database was reset.
+  if (rows.length === 0 && cursor > 0) {
+    const [latest] = await db.select({ version: max(spot.version) }).from(spot);
+    if (cursor > (latest?.version ?? 0)) return { items: [], tombstones: [], nextCursor: 0, hasMore: false, resetRequired: true };
+  }
 
   const page = rows.slice(0, limit);
   const published = page.filter((row) => row.status === "published");
@@ -53,7 +56,11 @@ export async function syncSpots(db: Database, cursor: number, limit: number): Pr
 
 const uploader = alias(user, "uploader");
 
+const orZero = (joined: SQLWrapper) => sql<number>`coalesce(${joined}, 0)`.mapWith(Number);
+
 export async function spotDetails(db: Database, viewerId: string, ids: readonly string[]): Promise<SpotDetails> {
+  const votes = voteTotals(db, viewerId, ids).as("votes");
+  const checks = checkSummaries(db, viewerId, ids).as("checks");
   const rows = await db
     .select({
       id: spot.id,
@@ -69,9 +76,15 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
       createdAt: spot.createdAt,
       addedBy: { id: user.id, name: user.name },
       addedByBlocked: hasBlocked(viewerId, spot.createdBy),
+      votes: { up: orZero(votes.up), down: orZero(votes.down), mine: orZero(votes.mine) },
+      lastCheckedAt: checks.lastCheckedAt,
+      checksLast30Days: orZero(checks.checksLast30Days),
+      myLastCheckedAt: checks.myLastCheckedAt,
     })
     .from(spot)
     .leftJoin(user, eq(user.id, spot.createdBy))
+    .leftJoin(votes, eq(votes.spotId, spot.id))
+    .leftJoin(checks, eq(checks.spotId, spot.id))
     .where(and(inArray(spot.id, [...ids]), eq(spot.status, "published"), canSeeSpot(viewerId)));
   const photos =
     rows.length === 0
@@ -98,11 +111,9 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
           .orderBy(asc(spotPhoto.position));
   const photosBySpot = Map.groupBy(photos, (photo) => photo.spotId);
   const videosBySpot = await approvedVideos(db, viewerId, rows.map((row) => row.id));
-  const votesBySpot = await voteTotals(db, viewerId, rows.map((row) => row.id));
-  const checksBySpot = await checkSummaries(db, viewerId, rows.map((row) => row.id));
   const found = new Set(rows.map((row) => row.id));
   return {
-    spots: rows.map(({ location, createdAt, addedBy, addedByBlocked, ...row }) => ({
+    spots: rows.map(({ location, createdAt, addedBy, addedByBlocked, lastCheckedAt, myLastCheckedAt, ...row }) => ({
       ...row,
       ...location,
       addedBy: addedByBlocked ? null : addedBy,
@@ -113,8 +124,8 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
         ...(clip === null ? {} : { clip }),
       })),
       videos: videosBySpot.get(row.id) ?? [],
-      votes: votesBySpot.get(row.id) ?? noVotes,
-      ...(checksBySpot.get(row.id) ?? noChecks),
+      lastCheckedAt: lastCheckedAt?.toISOString() ?? null,
+      myLastCheckedAt: myLastCheckedAt?.toISOString() ?? null,
       createdAt: createdAt.toISOString(),
     })),
     missing: ids.filter((id) => !found.has(id)),

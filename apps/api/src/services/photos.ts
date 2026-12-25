@@ -22,6 +22,9 @@ const owned = (row: Row, uploaderId: string): Result<PhotoUpload, AppError> =>
 
 export const PHOTO_HTTP_METADATA = { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } as const;
 
+/** The most keys R2 deletes in one call. */
+export const R2_DELETE_LIMIT = 1000;
+
 export type UploadStore = {
   put(key: string, value: Uint8Array, options: { httpMetadata: { contentType: string; cacheControl: string } }): Promise<unknown>;
   delete(key: string): Promise<unknown>;

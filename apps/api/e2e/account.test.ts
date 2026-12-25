@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { openDatabase, schema } from "@openskatemap/db";
 import { eq, inArray } from "drizzle-orm";
+import { deleteAccount } from "../src/services/account.ts";
 import { APPLE_ACCOUNT_GRACE_DAYS, applyAppleAccountEvent, cancelAppleAccountDeletion, deleteDueAccounts } from "../src/services/apple-account-events.ts";
 import { call, createRider, e2eUrl, photosBucket } from "./support.ts";
 
@@ -84,6 +85,22 @@ describe.skipIf(!e2eUrl)("account (database)", () => {
     expect((await db.select().from(schema.user).where(eq(schema.user.id, back.userId))).length).toBe(1);
     expect((await db.select().from(schema.user).where(eq(schema.user.id, racing.userId))).length).toBe(1);
     await db.delete(schema.user).where(inArray(schema.user.id, [back.userId, fresh.userId, racing.userId]));
+  });
+
+  test("deleting an account with more unused uploads than one R2 call takes removes every file", async () => {
+    const { db } = await database!;
+    const rider = await createRider(db, "Uploader");
+    const keys = Array.from({ length: 1001 }, () => `photos/${crypto.randomUUID()}.jpg`);
+    await db.insert(schema.photoUpload).values(keys.map((r2Key) => ({ id: crypto.randomUUID(), uploadedBy: rider.userId, r2Key, bytes: 1000, width: 800, height: 600 })));
+    const deleted: string[] = [];
+    const bucket = {
+      async delete(batch: string | string[]) {
+        if (batch.length > 1000) throw new Error("R2 takes at most 1,000 keys a call");
+        deleted.push(...[batch].flat());
+      },
+    };
+    expect(await deleteAccount(db, bucket, rider.userId)).toBe(true);
+    expect(deleted.toSorted()).toEqual(keys.toSorted());
   });
 
   test("a notice that isn't Apple's is refused before it touches anything", async () => {

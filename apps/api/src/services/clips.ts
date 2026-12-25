@@ -5,7 +5,7 @@ import type { AppError } from "../lib/errors.ts";
 import { cleanMp4 } from "../lib/mp4.ts";
 import { err, ok, type Result } from "../lib/result.ts";
 import type { ClipUpload } from "../lib/submission-schemas.ts";
-import type { UploadStore } from "./photos.ts";
+import { insertUpload, type UploadStore } from "./photos.ts";
 
 type Row = typeof clipUpload.$inferSelect;
 
@@ -31,11 +31,11 @@ export async function saveClip(db: Database, bucket: UploadStore, uploaderId: st
   const { bytes, width, height, durationMs } = clean.value;
   const r2Key = `clips/${crypto.randomUUID()}.mp4`;
   await bucket.put(r2Key, bytes, { httpMetadata: CLIP_HTTP_METADATA });
-  const [created] = await db
-    .insert(clipUpload)
-    .values({ id: clipId, uploadedBy: uploaderId, r2Key, bytes: bytes.length, width, height, durationMs })
-    .onConflictDoNothing()
-    .returning();
+  const created = await insertUpload(
+    bucket,
+    r2Key,
+    db.insert(clipUpload).values({ id: clipId, uploadedBy: uploaderId, r2Key, bytes: bytes.length, width, height, durationMs }).onConflictDoNothing().returning(),
+  );
   if (created) return ok(toClip(created));
 
   await bucket.delete(r2Key);

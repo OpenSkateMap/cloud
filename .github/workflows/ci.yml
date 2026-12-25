@@ -12,8 +12,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency: &latest-run
-      group: ${{ github.job }}-${{ github.workflow }}-${{ github.ref }}
+    concurrency:
+      group: lint-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - &checkout
@@ -31,7 +31,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency: *latest-run
+    concurrency:
+      group: build-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - *checkout
       - *setup-bun
@@ -51,7 +53,9 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency: *latest-run
+    concurrency:
+      group: e2e-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     services:
       db:
         # Through Google's Docker Hub mirror: anonymous Docker Hub pulls from shared runners hit the rate limit.

@@ -132,13 +132,13 @@ export async function spotDetails(db: Database, viewerId: string, ids: readonly 
   };
 }
 
-function nearbyTo(db: Database, origin: SQL, radiusMeters: number) {
+function nearbyTo(db: Database, origin: SQL, radiusMeters: number, kind?: NearbySpot["kind"]) {
   // `::geography` on both sides matches the expression index `spot_location_geography_gist`.
   const distance = sql<number>`ST_Distance(${spot.location}::geography, ${origin})`.mapWith(Number);
   return db
     .select({ id: spot.id, title: spot.title, kind: spot.kind, location: spot.location, distance: distance.as("distance") })
     .from(spot)
-    .where(and(eq(spot.status, "published"), eq(spot.visibility, "public"), sql`ST_DWithin(${spot.location}::geography, ${origin}, ${radiusMeters})`))
+    .where(and(eq(spot.status, "published"), eq(spot.visibility, "public"), kind && eq(spot.kind, kind), sql`ST_DWithin(${spot.location}::geography, ${origin}, ${radiusMeters})`))
     .orderBy(distance)
     .limit(50);
 }
@@ -149,8 +149,8 @@ const toNearby = ({ location, distance, ...row }: { id: string; title: string; k
   distanceMeters: Math.round(distance),
 });
 
-export async function nearbySpots(db: Database, latitude: number, longitude: number, radiusMeters: number): Promise<NearbySpot[]> {
-  const rows = await nearbyTo(db, sql`ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography`, radiusMeters);
+export async function nearbySpots(db: Database, latitude: number, longitude: number, radiusMeters: number, kind?: NearbySpot["kind"]): Promise<NearbySpot[]> {
+  const rows = await nearbyTo(db, sql`ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography`, radiusMeters, kind);
   return rows.map(toNearby);
 }
 

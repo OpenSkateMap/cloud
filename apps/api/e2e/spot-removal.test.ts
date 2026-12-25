@@ -76,7 +76,7 @@ describe.skipIf(!e2eUrl)("taking a spot down and restoring it (database)", () =>
     expect(SpotRemovalSchema.parse(again.body.data)).toEqual(removal);
     expect(await stateOf(ids.open)).toMatchObject({ status: "removed", reason: "private_property" });
     expect(await events(ids.open)).toEqual([{ action: "remove", details: { reason: "private_property", visibility: "public" } }]);
-    const page = await read(SyncPageSchema, `/v1/sync/spots?cursor=${version - 1}`, { headers: plain.bearer });
+    const page = await read(SyncPageSchema, `/v1/sync/spots?cursor=${version}`, { headers: plain.bearer });
     expect(page.tombstones).toContain(ids.open);
     const details = await read(SpotDetailsSchema, `/v1/spots?ids=${ids.open}`, { headers: plain.bearer });
     expect(details.missing).toEqual([ids.open]);

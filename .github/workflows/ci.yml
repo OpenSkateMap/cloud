@@ -28,11 +28,11 @@ jobs:
         run: bun install --frozen-lockfile
       - run: bun run lint
 
-  build:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: build-${{ github.workflow }}-${{ github.ref }}
+      group: test-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - *checkout
@@ -44,6 +44,17 @@ jobs:
         run: |
           bun run openapi
           git diff --exit-code apps/api/openapi.json
+
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: bundle-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - *checkout
+      - *setup-bun
+      - *install
       # Bundles the Worker the way a deploy does, so a bad import or binding fails the PR. Needs no credentials.
       - name: The Worker bundles
         run: bun run --filter @openskatemap/api build
@@ -86,7 +97,7 @@ jobs:
 
   # The check the `main` ruleset requires. A skipped required check counts as passed, so it always runs and reads the results.
   check:
-    needs: [lint, build, e2e]
+    needs: [lint, test, bundle, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
